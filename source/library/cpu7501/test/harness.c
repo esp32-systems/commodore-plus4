@@ -29,6 +29,7 @@
 #include <string.h>
 #include <stdint.h>
 
+// The whole 64K is RAM here : no ROM, no I/O.
 static uint8_t memory[0x10000];
 
 #define CPU_READ(a)         (memory[a])
@@ -44,6 +45,7 @@ static int _Klaus(const char *file,unsigned success) {
         fprintf(stderr,"Can't read %s\n",file);return 2;
     }
     fclose(f);
+    // The program starts at $0400, not from the reset vector.
     cpu.pc = 0x0400;cpu.s = 0xFF;cpu.p = CPU_FLAG_I | CPU_FLAG_U;cpu.irqMask = 1;
     uint16_t last = 0xFFFF;
     long instructions = 0;
@@ -66,6 +68,14 @@ typedef struct {                                                                
     uint8_t value[64];
 } STATE;
 
+/**
+ * @brief      Read one state from a file.
+ *
+ * @param[in]  f   The file
+ * @param      st  Filled in
+ *
+ * @return     1, or 0 at the end of the file or if it's damaged
+ */
 static int _ReadState(FILE *f,STATE *st) {
     uint8_t b[9];
     if (fread(b,1,9,f) != 9) return 0;
@@ -90,6 +100,7 @@ static int _Harte(const char *file,long *passed,long *failed) {
     char name[64];
     int shown = 0;
     long fileFailed = 0;
+    // A record for each test, until the file ends.
     while (1) {
         int len = fgetc(f);
         if (len == EOF) break;
@@ -102,16 +113,19 @@ static int _Harte(const char *file,long *passed,long *failed) {
         }
         int cycles = cyc[0] | (cyc[1] << 8);
 
+        // Set up the memory and the registers, then run one instruction.
         for (int i = 0;i < in.count;i++) memory[in.address[i]] = in.value[i];
         cpu.pc = in.pc;cpu.s = in.s;cpu.a = in.a;cpu.x = in.x;cpu.y = in.y;cpu.p = in.p;
         cpu.irq = false;cpu.jammed = false;cpu.irqMask = (in.p >> 2) & 1;
         int ran = CPUExecute(1);
 
+        // Look for the first thing that is different.
         char why[160] = "";
         if (cpu.pc != out.pc) snprintf(why,sizeof(why),"PC %04X not %04X",cpu.pc,out.pc);
         else if (cpu.a != out.a || cpu.x != out.x || cpu.y != out.y || cpu.s != out.s)
             snprintf(why,sizeof(why),"A X Y S %02X %02X %02X %02X not %02X %02X %02X %02X",
                             cpu.a,cpu.x,cpu.y,cpu.s,out.a,out.x,out.y,out.s);
+        // (B and the unused bit aren't in the register, so don't count.)
         else if ((cpu.p | 0x30) != (out.p | 0x30))
             snprintf(why,sizeof(why),"P %02X not %02X",cpu.p,out.p);
         else if (ran != cycles) snprintf(why,sizeof(why),"%d cycles not %d",ran,cycles);
@@ -123,6 +137,7 @@ static int _Harte(const char *file,long *passed,long *failed) {
         }
         if (why[0] != '\0') {
             fileFailed++;
+            // Only the first few are shown.
             if (shown++ < 3) printf("    %s : %s\n",name,why);
         } else {
             (*passed)++;
@@ -151,17 +166,21 @@ static int _Irq(void) {
     memcpy(memory + 0x1000,program,sizeof(program));
     memcpy(memory + 0x2000,handler,sizeof(handler));
     memcpy(memory + 0x3000,program2,sizeof(program2));
+    // Reset at $1000, and the interrupt at $2000.
     memory[0xFFFC] = 0x00;memory[0xFFFD] = 0x10;memory[0xFFFE] = 0x00;memory[0xFFFF] = 0x20;
     CPUReset();
     CPUSetIRQ(true);
+    // CLI itself, then the instruction after it, run first.
     CPUExecute(1);CHECK(cpu.pc == 0x1001,"not taken during CLI");
     CPUExecute(1);CHECK(cpu.pc == 0x1002 && cpu.x == 1,"not taken straight after CLI");
+    // Then the interrupt : 7 cycles and 3 bytes on the stack.
     int c = CPUExecute(1);
     CHECK(cpu.pc == 0x2000 && c == 7,"taken, in 7 cycles");
     CHECK(cpu.s == 0xFA && memory[0x1FD] == 0x10 && memory[0x1FC] == 0x02,"return address pushed");
     CHECK((memory[0x1FB] & (CPU_FLAG_B | CPU_FLAG_I)) == 0,"status pushed with B and I clear");
     CHECK(cpu.p & CPU_FLAG_I,"I set");
     CPUSetIRQ(false);
+    // The handler's INY and RTI, and back to where it was.
     CPUExecute(1);CPUExecute(1);
     CHECK(cpu.pc == 0x1002 && cpu.y == 1 && !(cpu.p & CPU_FLAG_I),"RTI");
     cpu.pc = 0x3000;cpu.p &= ~CPU_FLAG_I;cpu.irqMask = 0;                           // One arriving during SEI : still
@@ -172,6 +191,14 @@ static int _Irq(void) {
     return failed == 0 ? 0 : 1;
 }
 
+/**
+ * @brief      The program : which test to run is on the command line.
+ *
+ * @param[in]  argc  How many words
+ * @param[in]  argv  The words
+ *
+ * @return     0 if it passed, 1 if not, 2 if it couldn't be run
+ */
 int main(int argc,char *argv[]) {
     if (argc >= 4 && strcmp(argv[1],"klaus") == 0) {
         return _Klaus(argv[2],(unsigned)strtoul(argv[3],NULL,16));

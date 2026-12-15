@@ -40,6 +40,11 @@
 #define OPEN_FILES      (8)
 #define ATTEMPTS        (3)
 
+/**
+ * @brief      Where the top of the card is, for the C library.
+ *
+ * @return     Its path
+ */
 const char *_STGRoot(void) {
     return MOUNT_POINT;
 }
@@ -50,11 +55,13 @@ const char *_STGRoot(void) {
  * @return     true if it is mounted.
  */
 bool _STGMount(void) {
+    // A low on the GPIO is power on. Then give the card time to wake.
     gpio_config_t io = { .pin_bit_mask = 1ULL << POWER_GPIO,.mode = GPIO_MODE_OUTPUT };
     gpio_config(&io);
     gpio_set_level(POWER_GPIO,0);
     vTaskDelay(pdMS_TO_TICKS(100));
 
+    // The controller, and the power for its pins.
     sdmmc_host_t host = SDMMC_HOST_DEFAULT();
     host.max_freq_khz = CARD_KHZ;
     sd_pwr_ctrl_handle_t ldo = NULL;
@@ -65,16 +72,19 @@ bool _STGMount(void) {
     if (result != ESP_OK) { ERROR("SD card power");return false; }
     host.pwr_ctrl_handle = ldo;
 
+    // The slot's pins, all four data lines.
     sdmmc_slot_config_t slot = SDMMC_SLOT_CONFIG_DEFAULT();
     slot.width = 4;
     slot.clk = CLK_GPIO;slot.cmd = CMD_GPIO;
     slot.d0 = D0_GPIO;slot.d1 = D1_GPIO;slot.d2 = D2_GPIO;slot.d3 = D3_GPIO;
     slot.flags |= SDMMC_SLOT_FLAG_INTERNAL_PULLUP;
 
+    // Never format a card that won't mount : it may just be one that FAT isn't on.
     esp_vfs_fat_sdmmc_mount_config_t mountConfig = {
         .format_if_mount_failed = false,.max_files = OPEN_FILES,.allocation_unit_size = 16 * 1024
     };
     sdmmc_card_t *card = NULL;
+    // Try a few times.
     for (int attempt = 0;attempt < ATTEMPTS;attempt++) {
         if (esp_vfs_fat_sdmmc_mount(MOUNT_POINT,&host,&slot,&mountConfig,&card) == ESP_OK) {
             LOG("SD card %s, %u MB",card->cid.name,

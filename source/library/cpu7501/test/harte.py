@@ -24,10 +24,12 @@
 
 import json,os,struct,sys,urllib.request
 
+# One file for each opcode.
 URL = "https://raw.githubusercontent.com/SingleStepTests/65x02/main/6502/v1/{0:02x}.json"
 JAMS = [0x02,0x12,0x22,0x32,0x42,0x52,0x62,0x72,0x92,0xB2,0xD2,0xF2]
 
 def state(s):
+    # The registers, then each byte of memory that matters.
     out = struct.pack("<HBBBBBH",s["pc"],s["s"],s["a"],s["x"],s["y"],s["p"],len(s["ram"]))
     for address,value in s["ram"]:
         out += struct.pack("<HB",address,value)
@@ -37,6 +39,7 @@ directory = sys.argv[1]
 os.makedirs(directory,exist_ok = True)
 for opcode in range(256):
     target = os.path.join(directory,"{0:02x}.bin".format(opcode))
+    # What is there from last time isn't fetched again.
     if opcode in JAMS or os.path.exists(target):
         continue
     sys.stdout.write("\rTom Harte's tests : {0:02x}".format(opcode));sys.stdout.flush()
@@ -45,6 +48,7 @@ for opcode in range(256):
     for t in tests:
         name = t["name"].encode()[:63]
         data += bytes([len(name)]) + name + state(t["initial"]) + state(t["final"]) + struct.pack("<H",len(t["cycles"]))
+    # Written under another name first, so one that was interrupted isn't taken as done.
     open(target + ".partial","wb").write(data)
     os.rename(target + ".partial",target)
 print("\rTom Harte's tests : all there")

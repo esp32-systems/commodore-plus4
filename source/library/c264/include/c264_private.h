@@ -27,6 +27,7 @@ extern uint64_t _mchIRQTime;                                                    
 extern uint64_t _mchLineTime;                                                       // Fast clock cycles when it did
 extern uint8_t _mchKeyboardLatch;                                                   // $FD30, as written
 
+// Each is in the file it is named after.
 void _MCHMemoryPowerOn(const MCHROMS *roms,const MCHCONFIG *config);
 void _MCHMemoryReset(void);                                                         // The banking and I/O, not the RAM
 void _MCHKeyboardScan(void);                                                        // Read the PC's keys, once a frame

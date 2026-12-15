@@ -31,10 +31,12 @@
 #include "ted.h"
 #include "tape.h"
 
+// A .tap has 20 bytes before its pulses : what it is, the version, the machine and the video.
 #define HEADER          (20)
 #define ZERO_GAP        (20000)                                                     // Version 0's zero, in units of slow clocks
 #define MOTOR_START     (TED_HZ_PAL / 30)                                           // The motor getting up to speed
 
+// The file, kept open while the tape is in.
 static FILE *tape = NULL;
 static char tapeName[STG_MAX_PATH] = "";
 static long size,position;                                                          // Of the pulses ; the next one
@@ -57,10 +59,13 @@ static uint32_t _NextHalf(void) {
         secondHalf = 0;
         return half;
     }
+    // A byte is a pulse : its length, in eighths of the clock.
     int c = (position < size) ? fgetc(tape) : EOF;
     if (c == EOF) return 0;
     position++;
     uint32_t clocks = c * 8;
+    // 0 is one too long for a byte. Version 0 doesn't say how long, and the others have it in 3
+    // bytes.
     if (c == 0) {
         clocks = ZERO_GAP;
         if (version > 0) {
@@ -70,8 +75,12 @@ static uint32_t _NextHalf(void) {
             clocks = a | (b << 8) | (d << 16);
         }
     }
+    // A C64's tape was timed by the C64's clock, so change it to this one's.
     if (clockHz != 0) clocks = (uint32_t)((uint64_t)clocks * (TED_HZ_PAL / 2) / clockHz);
+    // (A pulse of nothing would never end.)
     if (clocks < 8) clocks = 8;
+    // Version 2 has each half wave, and the others a whole one. The answer is in fast cycles, two to
+    // a clock.
     if (version == 2) return clocks * 2;
     secondHalf = clocks;                                                            // (A whole wave : half of twice it.)
     return clocks;
@@ -83,13 +92,20 @@ static uint32_t _NextHalf(void) {
 static void _Moving(bool was,bool now,uint64_t time) {
     if (was == now) return;
     if (now) {
+        // It starts again from where it was in the wave, once the motor is up to speed.
         flipAt = time + MOTOR_START + stoppedWith;
     } else {
         stoppedWith = flipAt > time ? flipAt - time : 0;
+        // (Nonsense, so start afresh.)
         if (stoppedWith > (1 << 26)) stoppedWith = 0;
     }
 }
 
+/**
+ * @brief      Is the tape moving ?
+ *
+ * @return     true if PLAY is pressed, the motor is on, and there is a tape in
+ */
 bool TAPTurning(void) {
     return playing && motor && tape != NULL;
 }
@@ -98,7 +114,9 @@ bool TAPTurning(void) {
  * @brief      The read line.
  */
 bool TAPRead(uint64_t now) {
+    // A tape that isn't moving has a high line.
     if (!TAPTurning()) return true;
+    // Flip the line for each half wave that has ended since last time.
     while (flipAt <= now) {
         uint32_t half = _NextHalf();
         if (half == 0) {                                                            // The end : the buttons pop up
@@ -112,25 +130,46 @@ bool TAPRead(uint64_t now) {
     return level;
 }
 
+/**
+ * @brief      The computer turns the motor on or off.
+ *
+ * @param[in]  on   On
+ * @param[in]  now  The time, in fast clock cycles
+ */
 void TAPMotor(bool on,uint64_t now) {
     if (on == motor) return;
     bool was = TAPTurning();
+    // Bring it up to now first. That can get to the end of the tape, so see again if it is still
+    // turning.
     if (was) TAPRead(now);
     was = TAPTurning();
     motor = on;
     _Moving(was,TAPTurning(),now);
 }
 
+/**
+ * @brief      Press PLAY, or STOP.
+ *
+ * @param[in]  pressed  PLAY (or STOP). It does nothing with no tape in.
+ */
 void TAPPlay(bool pressed) {
     bool was = TAPTurning();
     playing = pressed && tape != NULL;
     _Moving(was,TAPTurning(),MCHTime());
 }
 
+/**
+ * @brief      Is PLAY pressed ? The computer can see this.
+ *
+ * @return     true if it is
+ */
 bool TAPPlayPressed(void) {
     return playing;
 }
 
+/**
+ * @brief      Rewind to the start, and stop.
+ */
 void TAPRewind(void) {
     if (tape == NULL) return;
     TAPPlay(false);
@@ -138,10 +177,20 @@ void TAPRewind(void) {
     position = 0;secondHalf = 0;stoppedWith = 0;level = true;
 }
 
+/**
+ * @brief      How far through the tape it is.
+ *
+ * @return     0 to 100
+ */
 int TAPPosition(void) {
     return (tape == NULL || size == 0) ? 0 : (int)((int64_t)position * 100 / size);
 }
 
+/**
+ * @brief      The tape that is in.
+ *
+ * @return     Its file's name ; "" for none
+ */
 const char *TAPName(void) {
     return tapeName;
 }
@@ -171,6 +220,7 @@ bool TAPInsert(const char *name) {
     uint8_t header[HEADER];
     tape = STGOpen(name,"rb");
     if (tape == NULL) { LOG("Can't read %s",name);return false; }
+    // Both names are used, for either machine's tapes.
     if (fread(header,1,HEADER,tape) != HEADER || header[12] > 2 ||
             (memcmp(header,"C16-TAPE-RAW",12) != 0 && memcmp(header,"C64-TAPE-RAW",12) != 0)) {
         LOG("%s isn't a .tap",name);
@@ -179,7 +229,9 @@ bool TAPInsert(const char *name) {
         return false;
     }
     version = header[12];
+    // Byte 13 is the machine (2 is a C16 or Plus/4, whose clock this is), and byte 14 its video.
     clockHz = (header[13] == 2) ? 0 : hz[header[14] & 3];
+    // The size is taken from the file, as the header's is often wrong.
     fseek(tape,0,SEEK_END);
     size = ftell(tape) - HEADER;
     snprintf(tapeName,sizeof(tapeName),"%s",name);

@@ -14,6 +14,11 @@
 #include "storage_private.h"
 #include <sys/stat.h>
 
+/**
+ * @brief      Where the top of the "card" is : a directory on the PC.
+ *
+ * @return     -storage's, or the current one
+ */
 const char *_STGRoot(void) {
     return pcStorage;
 }

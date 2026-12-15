@@ -26,6 +26,7 @@ typedef struct _mchconfig {
     bool hannes;                                                                    // The Hannes 256K, at $FD16
 } MCHCONFIG;
 
+// Setting it up, and running it a frame or an instruction at a time.
 void MCHInitialise(const MCHROMS *roms,const MCHCONFIG *config);
 const MCHCONFIG *MCHConfig(void);
 void MCHConfigure(const MCHCONFIG *config);                                         // Change it : powers on again
@@ -37,6 +38,8 @@ void MCHStep(void);                                                             
 void MCHSetBreakpoint(int n,int address);                                           // Breakpoint 0 or 1 ; -1 for none
 uint8_t MCHPeek(uint16_t address);                                                  // What the CPU sees, without side effects
 void MCHPoke(uint16_t address,uint8_t value);                                       // RAM
+void MCHSetTurbo(int times);                                                        // The CPU's speed : 1 its own, or more
+int MCHTurbo(void);                                                                 // What it is now (1 for a tape)
 int MCHFrameRate100(void);                                                          // Frames a second, x 100
 uint64_t MCHTime(void);                                                             // Fast clock cycles since power on
 void MCHBanking(bool *rom,int *low,int *high);                                      // ROM selected ; the slots (0-3)

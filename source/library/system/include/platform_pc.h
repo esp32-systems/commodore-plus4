@@ -15,6 +15,7 @@
 
 #include <SDL3/SDL.h>
 
+// From the command line.
 extern bool pcHeadless;                                                             // -headless : no window or sound
 extern const char *pcStorage;                                                       // -storage : the SD card's directory
 

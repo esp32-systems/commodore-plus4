@@ -19,29 +19,33 @@
 
 import os,subprocess,sys,tempfile,wave,struct
 
+# The emulator, and how many tests have gone wrong.
 program = sys.argv[1]
 failed = 0
 
-def run(options,frames = 600):
+def run(options,frames = 600,settings = False):
 	"""Run the emulator : its log, and the screen's lines (without the '|')"""
-	result = subprocess.run([program,"-headless","-fast","-frames",str(frames),"-dump"] + options,
+	result = subprocess.run([program,"-headless","-fast","-frames",str(frames),"-dump"] + ([] if settings else ["-nosettings"]) + options,
 							capture_output = True,text = True,timeout = 120)
 	log = result.stdout.split("\n")
 	screen = [l[1:] for l in log if l.startswith("|")]
 	return log,screen
 
+# A test's name, whether it passed, and what to show if it didn't.
 def check(name,ok,detail = ""):
 	global failed
 	print("  {0:<44} {1}{2}".format(name,"pass" if ok else "FAIL",("  ("+detail+")") if not ok and detail else ""))
 	if not ok:
 		failed += 1
 
+# The clock ($A3-$A5) as it was at the end, which -dump logs.
 def jiffies(log):
 	for l in log:
 		if l.startswith("Frames "):
 			return int(l.split("jiffies ")[1])
 	return -1
 
+# Is there a line on the screen that is just this ?
 def screenHas(screen,text):
 	return any(l.rstrip() == text for l in screen)
 
@@ -49,6 +53,7 @@ print("The machine :")
 #
 #		Booting, and the clock.
 #
+# PAL has 50 frames a second, so each is 1.2 of a jiffy.
 for standard,perFrame in (("-ntsc",1.0),("-pal",1.2)):
 	log600,screen = run([standard],600)
 	log1200,_ = run([standard],1200)
@@ -68,10 +73,12 @@ code = [0x78,0xA2,0x03,							# sei : ldx #3
 	0xA2,0x83,
 	0x8E,0x16,0xFD,0xAD,0x00,0x20,0x9D,0x88,0x0B,0xAD,0x00,0x50,0x9D,0x8C,0x0B,0xCA,0x30,0xEE,
 	0xA9,0xFF,0x8D,0x16,0xFD,0x58,0x60]				# bank 3 again : cli : rts
+# The code goes in as DATA, 16 to a line, then is put at 1630 (the tape buffer) and run.
 loader = "".join("{0} DATA {1}\\n".format(100 + i,",".join(str(b) for b in code[i:i+16])) for i in range(0,len(code),16))
 loader += "10 FOR I=0 TO {0}:READ A:POKE 1630+I,A:NEXT\\n20 PRINT CHR$(147);:SYS 1630\\nRUN\\n".format(len(code)-1)
 _,screen = run(["-type",loader],1800)
 check("Hannes 256K : four banks, from $1000 and $4000",screenHas(screen,"ABCDABCDDDDDABCD"),screen[0] if screen else "")
+# Without it, what is written to $FD16 is lost, and $FD10 reads back.
 test = "POKE 64790,42:POKE 64784,255\\nPRINT PEEK(64790)\\n"
 _,screen = run(["-nohannes","-type",test])
 check("-nohannes : $FD16 is the user port",screenHas(screen," 255"))
@@ -81,11 +88,13 @@ check("-nohannes : $FD16 is the user port",screenHas(screen," 255"))
 #
 diskTest = '10 PRINT "HELLO"\\nDSAVE "ONE"\\nNEW\\n10 OPEN 2,8,2,"SEQF,S,W":FOR I=1 TO 300\\n20 PRINT#2,I:NEXT:CLOSE 2\\nRUN\\n' \
 		   'COPY "ONE" TO "TWO"\\nSCRATCH "ONE"\\nY\\nSCNCLR:DLOAD "TWO"\\nRUN\\nDIRECTORY\\nPRINT DS$\\n'
+# The same commands on each, starting with a HEADER for those that are images.
 for kind,size in (("directory",0),("d64",174848),("d71",349696),("d81",819200)):
 	with tempfile.TemporaryDirectory() as directory:
 		disk = directory
 		text = diskTest
 		if size > 0:
+			# An image starts as zeros, the right size for its kind.
 			disk = os.path.join(directory,"test."+kind)
 			with open(disk,"wb") as f:
 				f.write(bytes(size))
@@ -112,6 +121,8 @@ check("Esc is RUN/STOP",screenHas(screen,"BREAK IN 10"))
 #
 #		The joysticks, through BASIC's JOY().
 #
+# JOY() gives 1 to 8 clockwise for the directions, and adds 128 for fire. Port 2's bits are the
+# same.
 for joy,expect in (("1:17","J 129  0"),("2:8","J 0  3"),("1:10","J 4  0"),("2:16","J 0  128")):
 	_,screen = run(["-joy",joy+"@400","-type",'10 A=JOY(1)+JOY(2):IF A=0 THEN 10\\n20 PRINT "J";JOY(1);JOY(2)\\nRUN\\n'])
 	check("joystick "+joy,screenHas(screen,expect))
@@ -126,8 +137,92 @@ for standard,expect in (("-ntsc",501.6),("-pal",497.1)):
 		rate = w.getframerate()
 		data = struct.unpack("<{0}h".format(w.getnframes()),w.readframes(w.getnframes()))
 	middle = data[len(data) // 2:len(data) // 2 + rate]								# A second, from the middle
+	# Each wave crosses 0 twice.
 	crossings = sum(1 for i in range(1,len(middle)) if (middle[i - 1] < 0) != (middle[i] < 0))
 	check("SOUND 1,800 is {0} Hz {1}".format(expect,standard),abs(crossings / 2 - expect) < 2,"{0} Hz".format(crossings / 2))
+
+#
+#		The turbo CPU : 8 times the work, with the clock and the sound as they were.
+#
+count = '10 TI$="000000":A=0\\n20 A=A+1:IF TI<300 THEN 20\\n30 PRINT "N";A\\nRUN\\n'
+done = []
+# Count for 5 seconds by the computer's own clock, at each speed.
+for options in ([],["-turbo"]):
+	log,screen = run(options + ["-type",count],1200)
+	line = [l for l in screen if l.startswith("N")]
+	done.append(int(line[0][1:]) if line else 0)
+check("turbo : BASIC does 8 times as much or more",done[0] > 0 and done[1] >= 8 * done[0],str(done))
+log600,_ = run(["-turbo"],600)
+log1200,_ = run(["-turbo"],1200)
+check("turbo : the clock is still 60 a second",abs((jiffies(log1200) - jiffies(log600)) / 600 - 1.2) < 0.01)
+
+#
+#		The menu, with its own storage : a program, disks and a swap list, a blank tape, and a
+#		cartridge that puts X on the screen. "-dump" prints the menu's lines after a '#'.
+#
+# A line of the menu has its name, then its value 14 along.
+def menuHas(log,name,value):
+	return any(l.startswith("#  "+name.ljust(14)+value) for l in log)
+
+with tempfile.TemporaryDirectory() as storage:
+	# Press keys with the menu's storage, and its settings used.
+	def menu(keys,frames = 900,options = []):
+		return run(["-storage",storage,"-pctype",keys] + options,frames,True)
+
+	def put(name,data):
+		with open(os.path.join(storage,name),"wb") as f:
+			f.write(data)
+
+	# The settings file's lines.
+	def kept():
+		name = os.path.join(storage,"C264.CFG")
+		return open(name).read().split("\n") if os.path.exists(name) else []
+
+	os.mkdir(os.path.join(storage,"games"))
+	# A program as it is on disk : the address it loads at, then a line of BASIC.
+	put("games/Hello.prg",bytes([1,16,14,16,10,0,0x99,0x22]) + b"MENU" + bytes([0x22,0,0,0]))	# 10 PRINT"MENU"
+	put("games/Help.prg",bytes([1,16,14,16,10,0,0x99,0x22]) + b"HELP" + bytes([0x22,0,0,0]))
+	put("games/Not a tape.tap",bytes(100))
+	# A tape with a few pulses, which is enough to be one.
+	put("games/Blank.tap",b"C16-TAPE-RAW" + bytes([1,1,0,0,100,0,0,0]) + bytes([50] * 100))
+	for side in "AB":
+		put("games/Side "+side+".d64",bytes(174848))
+	put("games/autoswap.lst",b"Side A.d64\nSide B.d64\n")
+	# "CBM" at $8007, and a 1 before it, has the kernal run this at $8000.
+	code = bytes([0x4C,0x0A,0x80,0x4C,0x0A,0x80,0x01,0x43,0x42,0x4D]) + bytes([0xA9,0x18,0x8D,0x00,0x0C,0x4C,0x0A,0x80])
+	put("games/Cart.bin",code.ljust(8192,b"\0"))
+
+	log,screen = menu("{F12}")
+	check("menu : F12 opens it",menuHas(log,"Unit 8","/") and menuHas(log,"Video","PAL"))
+	log,screen = menu("{F12}{F12}print 7-1\\n")
+	check("menu : F12 closes it, and the machine goes on",screenHas(screen," 6") and not menuHas(log,"Video",""))
+	check("menu : nothing is kept if nothing is changed",kept() == [])
+	log,screen = menu("{F12}\\ng\\nhelp\\n",1500)
+	check("menu : starts a program, its name typed",screenHas(screen,"HELP") and screenHas(screen,"RUN"))
+	check("menu : the folder is kept","folder=/games" in kept())
+	log,screen = menu("{F12}{DOWN}\\nside b\\n{F12}directory\\n",1200)
+	check("menu : puts a disk in unit 8","unit8=/games/Side B.d64" in kept() and any("Side B.d64" in l for l in log))
+	log,screen = menu("{F11}{F12}")
+	check("F11 : the next disk of the swap list",menuHas(log,"Unit 8","Side A.d64"))
+	log,screen = menu("{F12}{DOWN}{DOWN}{DOWN}{DOWN}{DOWN}\\nnot\\n")
+	check("menu : says if a file can't be used",any("can't be used" in l for l in log))
+	log,screen = menu("{F12}{DOWN}{DOWN}{DOWN}{DOWN}{DOWN}\\nbl\\n{DOWN}\\n")
+	check("menu : a tape, and PLAY",menuHas(log,"Tape","Blank.tap") and menuHas(log,"PLAY","pressed"))
+	cart = "{F12}" + "{DOWN}" * 8 + "\\ncart\\n"
+	log,screen = menu(cart)
+	check("menu : plugs a cartridge in",len(screen) > 0 and screen[0].startswith("X"))
+	log,screen = menu(cart + "{F12}\\n{HOME}\\n",1500)
+	check("menu : takes it out again",menuHas(log,"Cartridge","none"))
+	log,screen = menu(cart + "{F12}\\n{HOME}\\n{F12}",1500)
+	check("menu : then the machine powers on",screenHas(screen,"READY."))
+	log,screen = menu(cart + "{F12}{HOME}\\nhello\\n",2000)
+	check("menu : a program starts with a cartridge in",screenHas(screen,"MENU"))
+	log,screen = menu("{F12}" + "{DOWN}" * 9 + "{LEFT}{DOWN}{LEFT}{DOWN}{DOWN}{RIGHT}{ESC}",1500)
+	check("menu : NTSC, 64K and the keypad are kept",all(l in kept() for l in ("video=ntsc","memory=64","keypad=1")))
+	log,screen = menu("{F12}")
+	check("the settings are used the next time",menuHas(log,"Video","NTSC") and menuHas(log,"Memory","64K ") and menuHas(log,"Keypad","joystick 1"))
+	log,screen = menu("{F12}",600,["-pal","-hannes","-keyjoy","0"])
+	check("the command line's are used instead of them",menuHas(log,"Video","PAL") and menuHas(log,"Memory","64K and") and menuHas(log,"Keypad","numbers"))
 
 print("The machine : {0}".format("all passed" if failed == 0 else "{0} failed".format(failed)))
 sys.exit(failed)

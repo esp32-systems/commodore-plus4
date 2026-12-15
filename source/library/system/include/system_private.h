@@ -11,4 +11,5 @@
 
 #pragma once
 
+// The board's has ESP-IDF's own log to stop too.
 void _SYSLoggingChanged(bool on);                                                   // The log is going on or off

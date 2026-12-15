@@ -39,6 +39,7 @@
 #define BLOCK               (256)                                                   // Frames at a time : 5.3ms
 #define TASK_PRIORITY       (10)
 
+// Set by the machine on one core, and read by the task on the other.
 static volatile SNDSOURCE source = NULL;
 static esp_codec_dev_handle_t codec = NULL;
 
@@ -49,12 +50,15 @@ static esp_codec_dev_handle_t codec = NULL;
 static void _SoundTask(void *parameter) {
     static int16_t block[BLOCK * 2];
     while (true) {
+        // (Copied, as it may change between the test and the call.)
         SNDSOURCE s = source;
         if (s != NULL) s(block,BLOCK); else memset(block,0,sizeof(block));
         for (int i = 0;i < BLOCK;i++) {
+            // The jack only has one channel, so each side is the average of the two.
             int16_t mono = (int16_t)(((int)block[i * 2] + (int)block[i * 2 + 1]) / 2);
             block[i * 2] = block[i * 2 + 1] = mono;
         }
+        // This waits for room, so it is what sets the pace.
         esp_codec_dev_write(codec,block,sizeof(block));
     }
 }
@@ -68,11 +72,13 @@ void SNDInitialise(void) {
     if (started) return;
     started = true;
 
+    // Power the codec, and give it time to start.
     gpio_config_t io = { .pin_bit_mask = 1ULL << POWER_GPIO,.mode = GPIO_MODE_OUTPUT };
     gpio_config(&io);
     gpio_set_level(POWER_GPIO,1);
     vTaskDelay(pdMS_TO_TICKS(10));
 
+    // I2S : the P4 makes the clocks, and only sends.
     i2s_chan_handle_t channel = NULL;
     i2s_chan_config_t channelConfig = I2S_CHANNEL_DEFAULT_CONFIG(I2S_PORT,I2S_ROLE_MASTER);
     channelConfig.auto_clear = true;                                                // Silence if it runs out.
@@ -85,6 +91,7 @@ void SNDInitialise(void) {
     if (i2s_channel_init_std_mode(channel,&stdConfig) != ESP_OK) { ERROR("I2S mode");return; }
     i2s_channel_enable(channel);
 
+    // The codec is told what to do over I2C, and sent its samples over I2S.
     audio_codec_i2s_cfg_t i2sConfig = { .port = I2S_PORT,.tx_handle = channel };
     audio_codec_i2c_cfg_t i2cConfig = { .addr = ES8311_CODEC_DEFAULT_ADDR,.bus_handle = _BoardI2CBus() };
     es8311_codec_cfg_t es8311Config = {
@@ -106,17 +113,33 @@ void SNDInitialise(void) {
     if (esp_codec_dev_open(codec,&format) != ESP_CODEC_DEV_OK) { ERROR("ES8311 open");return; }
     SNDSetVolume(START_VOLUME);
 
+    // The second core, so a frame that is slow to draw doesn't break the sound.
     xTaskCreatePinnedToCore(_SoundTask,"sound",4096,NULL,TASK_PRIORITY,NULL,BOARD_SERVICE_CORE);
 }
 
+/**
+ * @brief      Set where the samples come from.
+ *
+ * @param[in]  s  Called from the sound's task for each block ; NULL for silence
+ */
 void SNDSetSource(SNDSOURCE s) {
     source = s;
 }
 
+/**
+ * @brief      How fast the samples are played.
+ *
+ * @return     Samples a second
+ */
 int SNDSampleRate(void) {
     return SAMPLE_RATE;
 }
 
+/**
+ * @brief      Set the volume.
+ *
+ * @param[in]  volume  0 to 100. Anything outside is made the nearest.
+ */
 void SNDSetVolume(int volume) {
     if (codec != NULL) esp_codec_dev_set_out_vol(codec,volume < 0 ? 0 : (volume > 100 ? 100 : volume));
 }

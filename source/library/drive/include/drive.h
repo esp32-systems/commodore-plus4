@@ -43,6 +43,7 @@ bool DRVReceive(uint8_t *byte,uint8_t *status);
 //
 void DRVBusWrite(bool atn,bool clock,bool data,uint64_t now);                       // What the computer pulls low
 void DRVBusRead(bool *clock,bool *data,uint64_t now);                               // What the drive does
+bool DRVFastLoading(void);                                                          // One is running
 
 //
 //      Swap lists (.lst : the names of disk images, a line each).

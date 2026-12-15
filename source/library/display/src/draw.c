@@ -21,6 +21,7 @@
  * @param[in]  rgb     Colour, $RRGGBB
  */
 void DSPFill(int x,int y,int width,int height,uint32_t rgb) {
+    // Cut off what is outside.
     if (x < 0) { width += x;x = 0; }
     if (y < 0) { height += y;y = 0; }
     if (x + width > DSP_WIDTH) width = DSP_WIDTH - x;

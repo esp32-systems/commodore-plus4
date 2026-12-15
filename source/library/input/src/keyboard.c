@@ -24,6 +24,7 @@
 #define REPEAT_DELAY    (500)                                                       // ms before a held key repeats
 #define REPEAT_RATE     (70)                                                        // ms between repeats
 
+// down is for INPKeyDown(), and the queue for INPReadKey().
 static volatile bool down[256];
 static volatile uint16_t queue[QUEUE_SIZE];
 static volatile int queueIn = 0,queueOut = 0;
@@ -37,12 +38,14 @@ static uint32_t repeatTime;                                                     
  * @param[in]  isDown  true if down
  */
 void _INPKeyChange(uint8_t key,bool isDown) {
+    // Nothing has changed (a keyboard says what is down again and again).
     if (key == 0 || down[key] == isDown) return;
     down[key] = isDown;
     if (isDown && key < KEY_LEFTCTRL) {                                             // Pressed, not a modifier : queued.
         int next = (queueIn + 1) % QUEUE_SIZE;
         if (next != queueOut) {                                                     // (Lost if the queue is full.)
             queue[queueIn] = key | (INPModifiers() << 8);
+            // The key must be seen in the queue before the count is.
             __atomic_thread_fence(__ATOMIC_RELEASE);
             queueIn = next;
         }
@@ -58,6 +61,7 @@ void _INPKeyChange(uint8_t key,bool isDown) {
  */
 void _INPKeyboardReport(const uint8_t *report) {
     static uint8_t last[8];
+    // The modifiers are a bit each, in the order of their codes.
     for (int m = 0;m < 8;m++) _INPKeyChange(KEY_LEFTCTRL + m,(report[0] >> m) & 1);
     for (int i = 2;i < 8;i++) {                                                     // Up : in the last, not in this.
         if (last[i] < KEY_A) continue;
@@ -77,6 +81,13 @@ void _INPKeyboardReset(void) {
     _INPKeyboardReport(none);
 }
 
+/**
+ * @brief      Is a key down now ?
+ *
+ * @param[in]  key  Its USB code
+ *
+ * @return     true if it is
+ */
 bool INPKeyDown(uint8_t key) {
     return down[key];
 }
@@ -103,6 +114,7 @@ void INPSimulateKey(uint8_t key,bool isDown) {
  *             repeats. 0 if there is none.
  */
 int INPReadKey(void) {
+    // Pressed since last time : it is the one that repeats from now on.
     if (queueOut != queueIn) {
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
         uint16_t key = queue[queueOut];
@@ -126,14 +138,17 @@ int INPReadKey(void) {
  * @return     The ASCII character, or 0 if it gives none. CTRL with a letter is 1-26.
  */
 char INPKeyCharacter(int key) {
+    // In the order of the USB codes, from A.
     static const char plain[]   = "abcdefghijklmnopqrstuvwxyz1234567890\r\x1b\x08\t -=[]\\#;'`,./";
     static const char shifted[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()\r\x1b\x08\t _+{}|~:\"~<>?";
     uint8_t code = key & 0xFF,modifiers = key >> 8;
     if (code == KEY_102ND) code = KEY_BACKSLASH;
+    // The keypad's are in another place.
     if (code >= KEY_KP_1 && code <= KEY_KP_0) return "1234567890"[code - KEY_KP_1];
     if (code == KEY_KP_ENTER) return '\r';
     if (code < KEY_A || code > KEY_SLASH) return 0;
     char c = ((modifiers & KEY_MOD_SHIFT) ? shifted : plain)[code - KEY_A];
+    // CTRL and a letter.
     if ((modifiers & KEY_MOD_CTRL) && code <= KEY_Z) c &= 0x1F;
     return c;
 }

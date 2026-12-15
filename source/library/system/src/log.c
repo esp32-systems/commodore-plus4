@@ -23,6 +23,7 @@ static bool logging = true;                                                     
  */
 void SYSLog(const char *format,...) {
     if (!logging) return;
+    // (A longer line is cut short.)
     char line[256];
     va_list args;
     va_start(args,format);
@@ -39,6 +40,7 @@ void SYSLog(const char *format,...) {
  * @param[in]  on    true for on
  */
 void SYSLogging(bool on) {
+    // The board's part logs as it changes, so the log is on while it does, either way.
     if (on) logging = true;
     _SYSLoggingChanged(on);
     if (!on) logging = false;
@@ -53,6 +55,7 @@ void SYSLogging(bool on) {
  * @param[in]  line     and line
  */
 void SYSFail(const char *message,const char *file,int line) {
+    // This is always said, even with the log off.
     bool was = logging;
     logging = true;
     SYSLog("[ERROR] %s (%s:%d)",message,file,line);

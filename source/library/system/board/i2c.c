@@ -13,6 +13,7 @@
 #include "board_private.h"
 #include "driver/i2c_master.h"
 
+// The codec and the HDMI bridge are both on this bus.
 #define I2C_PORT        (1)
 #define I2C_SDA_GPIO    (7)
 #define I2C_SCL_GPIO    (8)

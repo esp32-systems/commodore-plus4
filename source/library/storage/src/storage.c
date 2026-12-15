@@ -24,12 +24,14 @@
 #include <errno.h>
 
 #ifdef _WIN32
+// (Windows' takes no permissions.)
 #include <direct.h>
 #define MAKE_DIRECTORY(path)    _mkdir(path)
 #else
 #define MAKE_DIRECTORY(path)    mkdir(path,0777)
 #endif
 
+// STGDIRECTORY is this, which only this file sees into.
 struct _stgdirectory {
     DIR *dir;
     char path[STG_MAX_PATH];                                                        // The directory, for stat()
@@ -48,6 +50,11 @@ void STGInitialise(void) {
     LOG("Storage %s (%s)",available ? "ready" : "not available",_STGRoot());
 }
 
+/**
+ * @brief      Is there any storage ?
+ *
+ * @return     false if there was no card, or it wouldn't mount
+ */
 bool STGAvailable(void) {
     return available;
 }
@@ -65,11 +72,20 @@ const char *STGPath(const char *name,char *path) {
         snprintf(path,STG_MAX_PATH,"%s",name[1] != '\0' ? name + 1 : "/");          // command line.)
         return path;
     }
+    // (A / at the start is the top, as no / is.)
     while (*name == '/') name++;
     snprintf(path,STG_MAX_PATH,"%s/%s",_STGRoot(),name);
     return path;
 }
 
+/**
+ * @brief      Open a file. Use the C library's functions on it, and fclose().
+ *
+ * @param[in]  name  Its name, from the top of the card
+ * @param[in]  mode  As fopen()'s
+ *
+ * @return     It, or NULL if it can't be
+ */
 FILE *STGOpen(const char *name,const char *mode) {
     char path[STG_MAX_PATH];
     if (!available) return NULL;
@@ -89,6 +105,7 @@ bool STGExists(const char *name,STGENTRY *entry) {
     struct stat info;
     if (!available || stat(STGPath(name,path),&info) != 0) return false;
     if (entry != NULL) {
+        // Only the last part of the name goes in the entry.
         const char *last = strrchr(name,'/');
         snprintf(entry->name,STG_MAX_NAME,"%s",(last != NULL) ? last + 1 : name);
         entry->isDirectory = S_ISDIR(info.st_mode);
@@ -97,21 +114,50 @@ bool STGExists(const char *name,STGENTRY *entry) {
     return true;
 }
 
+/**
+ * @brief      Delete a file.
+ *
+ * @param[in]  name  Its name
+ *
+ * @return     false if it can't be
+ */
 bool STGDelete(const char *name) {
     char path[STG_MAX_PATH];
     return available && remove(STGPath(name,path)) == 0;
 }
 
+/**
+ * @brief      Rename a file or directory, or move it.
+ *
+ * @param[in]  oldName  Its name
+ * @param[in]  newName  The new one
+ *
+ * @return     false if it can't be
+ */
 bool STGRename(const char *oldName,const char *newName) {
     char oldPath[STG_MAX_PATH],newPath[STG_MAX_PATH];
     return available && rename(STGPath(oldName,oldPath),STGPath(newName,newPath)) == 0;
 }
 
+/**
+ * @brief      Make a directory.
+ *
+ * @param[in]  name  Its name
+ *
+ * @return     false if it can't be
+ */
 bool STGMakeDirectory(const char *name) {
     char path[STG_MAX_PATH];
     return available && MAKE_DIRECTORY(STGPath(name,path)) == 0;
 }
 
+/**
+ * @brief      Remove a directory, which has to be empty.
+ *
+ * @param[in]  name  Its name
+ *
+ * @return     false if it can't be
+ */
 bool STGRemoveDirectory(const char *name) {
     char path[STG_MAX_PATH];
     return available && rmdir(STGPath(name,path)) == 0;
@@ -141,12 +187,14 @@ STGDIRECTORY *STGOpenDirectory(const char *name) {
  */
 bool STGReadDirectory(STGDIRECTORY *d,STGENTRY *entry) {
     struct dirent *e;
+    // (FAT hasn't got . and .. but the PC has.)
     while ((e = readdir(d->dir)) != NULL) {
         if (strcmp(e->d_name,".") == 0 || strcmp(e->d_name,"..") == 0) continue;
         char path[STG_MAX_PATH * 2];
         struct stat info;
         snprintf(path,sizeof(path),"%s/%s",d->path,e->d_name);
         snprintf(entry->name,STG_MAX_NAME,"%s",e->d_name);
+        // The name is enough if the rest can't be found out.
         entry->isDirectory = false;entry->size = 0;
         if (stat(path,&info) == 0) {
             entry->isDirectory = S_ISDIR(info.st_mode);
@@ -157,6 +205,11 @@ bool STGReadDirectory(STGDIRECTORY *d,STGENTRY *entry) {
     return false;
 }
 
+/**
+ * @brief      Finish with a directory.
+ *
+ * @param      d  From STGOpenDirectory() ; NULL does nothing
+ */
 void STGCloseDirectory(STGDIRECTORY *d) {
     if (d == NULL) return;
     closedir(d->dir);

@@ -31,6 +31,7 @@
 #define KP(n)           ((n) == 0 ? KEY_KP_0 : KEY_KP_1 + (n) - 1)
 #define KEY_KP_EQUAL    (0x67)
 
+// Each PC key, and the Plus/4 key it is. Two PC keys can be the same one.
 static const struct { uint8_t pc,key; } keyMap[] = {
     { KEY_BACKSPACE,K(0,0) },   { KEY_ENTER,K(0,1) },       { KEY_BACKSLASH,K(0,2) },   // DEL, RETURN, pound
     { F(4),K(0,3) },            { F(1),K(0,4) },            { F(2),K(0,5) },            // HELP, F1, F2
@@ -70,6 +71,7 @@ static const struct { uint8_t pc,key; } keyMap[] = {
     { KEY_KP_EQUAL,K(6,5) },    { KEY_KP_ENTER,K(0,1) },
 };
 
+// The last 17 entries are the numeric keypad's.
 #define KEYPAD_FIRST    (sizeof(keyMap) / sizeof(keyMap[0]) - 17)                   // Where the keypad's start in it
 
 static const struct { uint8_t pc,bits; } padMap[] = {                               // The keypad as a joystick
@@ -87,11 +89,14 @@ static uint8_t joystick[2];                                                     
  * @brief      Read the PC's keys and gamepads into the matrix : once a frame.
  */
 void _MCHKeyboardScan(void) {
+    // Start with those held by a test or the debugger.
     for (int r = 0;r < 8;r++) rows[r] = held[r];
+    // (Without the numeric keypad, if it is a joystick.)
     unsigned keys = (keyJoystick != 0) ? KEYPAD_FIRST : sizeof(keyMap) / sizeof(keyMap[0]);
     for (unsigned i = 0;i < keys;i++) {
         if (INPKeyDown(keyMap[i].pc)) rows[keyMap[i].key >> 3] |= 1 << (keyMap[i].key & 7);
     }
+    // Both joysticks : a gamepad each, then the keypad, then those held.
     for (int n = 0;n < 2;n++) {
         const INPGAMEPAD *pad = INPGamepad(n);
         uint8_t j = 0;
@@ -100,6 +105,7 @@ void _MCHKeyboardScan(void) {
             if (pad->dy > 0) j |= 2;
             if (pad->dx < 0) j |= 4;
             if (pad->dx > 0) j |= 8;
+            // Any button is fire.
             if (pad->buttons != 0) j |= 16;
         }
         for (unsigned i = 0;keyJoystick == n + 1 && i < sizeof(padMap) / sizeof(padMap[0]);i++) {
@@ -116,9 +122,12 @@ void _MCHKeyboardScan(void) {
 uint8_t MCHKeyboard(uint8_t written) {
     uint8_t value = 0xFF;
     for (int r = 0;r < 8;r++) {
+        // A row is picked by a 0 in the latch. More than one can be, and a key down in any of them
+        // reads as a 0.
         if (!(_mchKeyboardLatch & (1 << r))) value &= ~rows[r];
     }
     if (!(written & 4)) {                                                           // Joystick 1
+        // The joysticks are on the same 8 lines as the keys.
         value &= ~(joystick[0] & 15);
         if (joystick[0] & 16) value &= ~0x40;
     }
@@ -150,12 +159,14 @@ void MCHSetKey(int key,bool down) {
  * @return     row * 8 + column, plus MCH_SHIFTED if shift is needed ; -1 if there's none
  */
 int MCHCharacterKey(char c) {
+    // The characters on the keys, in the order of the matrix.
     static const char *unshifted[8] = {                                             // A row at a time ; '~' none
         "~\r~~~~~@",       "3wa4zse~",   "5rd6cftx",    "7yg8bhuv",
         "9ij0mkon",       "~pl~.:-,",   "~*;~~=+/",    "1~~2 ~q~" };
     static const char *shifted[8] = {
         "~~~~~~~~",       "#WA$ZSE~",   "%RD&CFTX",    "'YG(BHUV",
         ")IJ~MKON",       "~PL~>[~<",   "~~]~~~~?",    "!~~\" ~Q~" };
+    // RETURN can come either way.
     if (c == 13) c = '\r';
     for (int r = 0;r < 8;r++) {
         for (int col = 0;col < 8;col++) {
@@ -186,6 +197,11 @@ void MCHSetKeyJoystick(int port) {
     keyJoystick = (port >= 0 && port <= 2) ? port : 0;
 }
 
+/**
+ * @brief      Which joystick the numeric keypad is.
+ *
+ * @return     1 or 2 ; 0 if it's a keypad
+ */
 int MCHKeyJoystick(void) {
     return keyJoystick;
 }

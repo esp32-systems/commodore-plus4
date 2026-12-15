@@ -45,6 +45,7 @@ static const struct {                                                           
     { 0x054C,0x0CE6, 3,2,4,1, NULL },                                               // DualSense
 };
 
+// The global items, which can be saved and brought back (push and pop).
 typedef struct _globals {
     uint16_t page;
     int32_t minimum,maximum;
@@ -63,6 +64,7 @@ typedef struct _globals {
  */
 static int _Kind(uint32_t usage,uint8_t *button) {
     uint16_t page = usage >> 16,id = usage & 0xFFFF;
+    // From the HID usage tables.
     if (page == PAGE_DESKTOP) {
         if (id == 0x30) return HIDPAD_X;
         if (id == 0x31) return HIDPAD_Y;
@@ -91,6 +93,7 @@ static int _Kind(uint32_t usage,uint8_t *button) {
  * @return     true if it is a gamepad.
  */
 bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length,HIDPAD *pad) {
+    // The place in each report that has been reached.
     static uint16_t bitsSoFar[256];                                                 // In each report
     GLOBALS g = { 0 },pushed[4];
     int depth = 0,padDepth = -1,stack = 0;
@@ -100,6 +103,7 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
 
     memset(pad,0,sizeof(HIDPAD));
     memset(bitsSoFar,0,sizeof(bitsSoFar));
+    // The usual numbers, unless the pad is in the table.
     pad->buttonA = 2;pad->buttonB = 3;pad->buttonX = 1;pad->buttonY = 4;
     for (unsigned i = 0;i < sizeof(known) / sizeof(known[0]);i++) {
         if (known[i].vid == vid && known[i].pid == pid) {
@@ -111,6 +115,7 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
         }
     }
 
+    // Go through the items.
     int p = 0;
     while (p < length) {
         uint8_t prefix = descriptor[p++];
@@ -119,8 +124,10 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
             p += 2 + descriptor[p];
             continue;
         }
+        // The size is in the bottom two bits : 0, 1, 2 or 4 bytes.
         int size = (prefix & 3) == 3 ? 4 : (prefix & 3);
         if (p + size > length) break;
+        // The data is low byte first. Some items are signed, so have it both ways.
         uint32_t data = 0;
         for (int b = 0;b < size;b++) data |= (uint32_t)descriptor[p + b] << (8 * b);
         int32_t value = (size == 1) ? (int8_t)data : (size == 2) ? (int16_t)data : (int32_t)data;
@@ -144,6 +151,8 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
         } else if (type == 0) {                                                     // Main
             if (tag == 10) {                                                        // Collection
                 depth++;
+                // What the collection is for : a joystick ($10004), a gamepad ($10005) or a multi
+                // axis controller ($10008).
                 uint32_t what = (usageCount > 0) ? usages[0] : 0;
                 if (data == 1 && padDepth < 0 && (what == 0x10004 || what == 0x10005 || what == 0x10008)) {
                     padDepth = depth;isPad = true;
@@ -154,7 +163,9 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
             } else if (tag == 8) {                                                  // Input
                 int32_t maximum = (g.minimum >= 0 && g.maximum < g.minimum) ? (int32_t)g.maximumUnsigned : g.maximum;
                 bool variable = (data & 3) == 2;                                    // Data, and a variable
+                // Each of the values this input has.
                 for (uint32_t n = 0;n < g.count;n++) {
+                    // Its usage is from the list (the last one goes on for the rest), or the range.
                     uint32_t u = 0;
                     if (usageCount > 0) u = usages[(n < (uint32_t)usageCount) ? n : (uint32_t)usageCount - 1];
                     else if (usageRange) u = (usageMinimum + n > usageMaximum) ? usageMaximum : usageMinimum + n;
@@ -167,6 +178,7 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
                         f->bits = g.bits;f->offset = bitsSoFar[g.report];
                         f->minimum = g.minimum;f->maximum = maximum;
                     }
+                    // Wanted or not, it takes up room in the report.
                     bitsSoFar[g.report] += g.bits;
                 }
             }
@@ -180,6 +192,7 @@ bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length
  * @brief      An axis's value as -1, 0 or +1 : the bottom and top thirds of its range.
  */
 static int _Axis(int32_t value,const HIDFIELD *f) {
+    // So a stick that isn't quite centred is taken as centred.
     int32_t third = (f->maximum - f->minimum) / 3;
     if (third <= 0) return 0;
     if (value < f->minimum + third) return -1;
@@ -196,6 +209,7 @@ static int _Axis(int32_t value,const HIDFIELD *f) {
  * @param      pad     Its state
  */
 void HIDPadDecode(HIDPAD *layout,const uint8_t *report,int length,INPGAMEPAD *pad) {
+    // A pad that needs its own code has it.
     if (layout->driver != NULL) {
         layout->driver(report,length,pad);
         return;
@@ -210,12 +224,15 @@ void HIDPadDecode(HIDPAD *layout,const uint8_t *report,int length,INPGAMEPAD *pa
     uint32_t buttons = 0;
     for (int i = 0;i < layout->count;i++) {
         const HIDFIELD *f = &layout->field[i];
+        // (Not in this report, or past its end.)
         if (f->report != id || f->offset + f->bits > length * 8) continue;
+        // Put the value together, a bit at a time, the lowest first.
         uint32_t raw = 0;
         for (int b = 0;b < f->bits;b++) {
             int bit = f->offset + b;
             if (report[bit >> 3] & (1 << (bit & 7))) raw |= 1u << b;
         }
+        // Make a negative one negative in 32 bits.
         if (f->minimum < 0 && f->bits < 32 && (raw >> (f->bits - 1)) & 1) raw |= ~0u << f->bits;
         int32_t value = (int32_t)raw;
         any = true;
@@ -239,8 +256,10 @@ void HIDPadDecode(HIDPAD *layout,const uint8_t *report,int length,INPGAMEPAD *pa
         }
     }
     if (!any) return;                                                               // Another of its reports.
+    // The hat is used if it is pressed, then the D-pad, then the stick.
     pad->dx = hatX ? hatX : dpadX ? dpadX : axisX;
     pad->dy = hatY ? hatY : dpadY ? dpadY : axisY;
+    // The pad's button numbers, as A, B, X and Y.
     pad->buttons = (((buttons >> (layout->buttonA - 1)) & 1) ? INP_BUTTON_A : 0) |
                    (((buttons >> (layout->buttonB - 1)) & 1) ? INP_BUTTON_B : 0) |
                    (((buttons >> (layout->buttonX - 1)) & 1) ? INP_BUTTON_X : 0) |

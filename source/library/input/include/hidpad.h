@@ -15,6 +15,7 @@
 
 #define HIDPAD_MAX_FIELDS   (32)
 
+// What a value in a report can be : an axis, the hat switch, one way of a D-pad, or a button.
 enum { HIDPAD_X,HIDPAD_Y,HIDPAD_HAT,HIDPAD_UP,HIDPAD_DOWN,HIDPAD_RIGHT,HIDPAD_LEFT,HIDPAD_BUTTON };
 
 typedef struct _hidfield {                                                          // A value in a report
@@ -36,5 +37,6 @@ typedef struct _hidpad {                                                        
     HIDFIELD    field[HIDPAD_MAX_FIELDS];
 } HIDPAD;
 
+// Find the layout when it is plugged in, then use it for each report.
 bool HIDPadLayout(uint16_t vid,uint16_t pid,const uint8_t *descriptor,int length,HIDPAD *pad);
 void HIDPadDecode(HIDPAD *layout,const uint8_t *report,int length,INPGAMEPAD *pad);

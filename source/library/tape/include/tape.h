@@ -14,6 +14,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 
+// The tape, and the buttons.
 bool TAPInsert(const char *name);                                                   // Put a tape in (stopped, at its start) ;
                                                                                     // false if it isn't one. NULL : none
 const char *TAPName(void);                                                          // "" if there is none

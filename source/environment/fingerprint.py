@@ -27,9 +27,11 @@ BUILDFILES = ("CMakeLists.txt","idf_component.yml",".cmake",".lf")
 entries = []
 for root in sys.argv[1:]:
     for directory,subdirectories,files in os.walk(root):
+        # (What was built is not a source.)
         subdirectories[:] = sorted(d for d in subdirectories if d != "build")
         for name in sorted(files):
             path = os.path.join(directory,name)
+            # Only a source's name counts, as make sees its contents change.
             if name.endswith(SOURCES):
                 entries.append(os.path.relpath(path,root).replace("\\","/"))
             if name.endswith(BUILDFILES):

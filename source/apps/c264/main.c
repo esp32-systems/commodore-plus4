@@ -24,16 +24,26 @@
 #include "tape.h"
 #include "ted.h"
 #include "cpu7501.h"
+#include "settings.h"
+#include "menu.h"
 #include "roms.h"
 
-static bool pal = true,hannes = true,fast = false,dump = false;
+#define TURBO_FRAMES    (5)                                                         // Frames between looks at the speed
+#define TURBO_PERCENT   (90)                                                        // How much of a frame's time to use
+#define TURBO_MOST      (64)                                                        // The most times its own speed
+#define TURBO_FAST      (8)                                                         // What it is with -fast
+#define MENU_FONT       (0x1400)                                                    // The kernal's lower case characters, $D400
+
+static int pal = -1,hannes = -1;                                                    // -1 : not given, so as C264.CFG says
+static int speed = -1;                                                              // SPEED_xxx ; -1 as that
+static bool fast = false,dump = false,keepSettings = true;
 static int frames = 0;                                                              // -frames : 0 runs for ever
 static const char *screenshot = NULL;                                               // -screenshot's file
 static const char *ramName = NULL;                                                  // -ram's file
 static const char *startName = NULL;                                                // The file to start
 static const char *tapeName = NULL,*cartridgeName = NULL;                           // -tape, -cart
 static const char *diskName[DRV_UNITS];                                             // -disk, -disk9 ...
-static int keyJoystick = 0;                                                         // -keyjoy
+static int keyJoystick = -1;                                                        // -keyjoy
 static const char *wavName = NULL;                                                  // -wav's file
 static FILE *wav = NULL;
 static uint32_t wavSamples = 0;
@@ -46,21 +56,26 @@ static int joyPort = 0,joyBits = 0,joyFrame = 0;                                
 //      The options : the name, what follows it (NULL : nothing), and what it does.
 //
 static const struct { const char *name,*value,*help; } options[] = {
-    { "-pal",NULL,"PAL (the default)" },
+    { "-pal",NULL,"PAL (the default, unless the menu's settings say NTSC)" },
     { "-ntsc",NULL,"NTSC" },
-    { "-nohannes",NULL,"without the Hannes 256K" },
+    { "-hannes",NULL,"with the Hannes 256K (the default, as above)" },
+    { "-nohannes",NULL,"without it" },
+    { "-nosettings",NULL,"don't read or write the menu's settings, C264.CFG" },
     { "-disk","<file>","unit 8 : a .d64 .d71 .d81 or a directory (-disk9 -disk10 -disk11 too)" },
     { "-tape","<file>","a .tap in the datasette, PLAY pressed" },
     { "-cart","<file>","a .crt or raw ROM plugged in" },
-    { "-keyjoy","<1 or 2>","the numeric keypad is that joystick (0 or 5 fires)" },
+    { "-keyjoy","<1 or 2>","the numeric keypad is that joystick (0 or 5 fires) ; 0 : it isn't" },
     { "-frames","<n>","stop after n frames" },
     { "-fast",NULL,"don't keep to the real speed" },
+    { "-turbo",NULL,"the CPU as fast as there is time for, the rest at its real speed\n"
+                         "                      (with -fast, 8 times)" },
+    { "-noturbo",NULL,"the CPU at its real speed" },
     { "-dump",NULL,"when it stops, print the screen's text" },
     { "-type","<text>","type, into the keyboard buffer once BASIC is ready (\\n is RETURN)" },
     { "-keys","<text>","type through the keyboard matrix (\\n is RETURN, \\1-\\3 f1-f3)" },
     { "-pctype","<text>","press PC keys through the key mapping (US layout ; \\n is Enter ;\n"
                          "                      {KP0}-{KP9} {KP+} {KP-} {KP*} {KP/} {KP.} {KP=} {KPENTER}\n"
-                         "                      {F1}-{F4} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {ESC}\n"
+                         "                      {F1}-{F4} {F11} {F12} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {ESC}\n"
                          "                      {BACKSPACE} {GRAVE})" },
     { "-joy","<p>:<bits>[@f]","hold joystick p (1 or 2) from frame f : bits 1 up 2 down\n"
                          "                      4 left 8 right 16 fire" },
@@ -75,6 +90,7 @@ static const struct { const char *name,*value,*help; } options[] = {
  */
 static void _Usage(void) {
     printf("c264 [options] [file] : the Commodore 264\n");
+    // The option and its value on the left, and what it does on the right.
     for (unsigned i = 0;i < sizeof(options) / sizeof(options[0]);i++) {
         char left[40];
         snprintf(left,sizeof(left),"%s %s",options[i].name,options[i].value != NULL ? options[i].value : "");
@@ -102,6 +118,7 @@ static bool _OptionError(const char *format,const char *item) {
 static bool _Number(const char *text,int *value) {
     char *end;
     long n = strtol(text,&end,10);
+    // (Anything after the number makes it not one.)
     if (*text == '\0' || *end != '\0') return false;
     *value = (int)n;
     return true;
@@ -116,6 +133,7 @@ static bool _Number(const char *text,int *value) {
 static const char *_HostName(const char *name) {
     char *full = NULL;
     #ifdef PLATFORM_PC
+    // The whole path, so it doesn't matter what -storage is.
     char *path = realpath(name,NULL);
     if (path != NULL && (full = malloc(strlen(path) + 2)) != NULL) {
         full[0] = '!';
@@ -135,6 +153,7 @@ static bool _Options(void) {
     for (int i = 0;i < SYSArgumentCount();i++) {
         const char *a = SYSArgument(i);
         int n = -1;                                                                 // Which option
+        // Look it up in the table.
         for (unsigned o = 0;o < sizeof(options) / sizeof(options[0]) && n < 0;o++) {
             if (strcmp(a,options[o].name) == 0) n = o;
         }
@@ -152,6 +171,7 @@ static bool _Options(void) {
         }
         if (n < 0) return _OptionError("unknown option '%s'",a);
         const char *v = NULL;
+        // Options with a value take the next word too.
         if (options[n].value != NULL) {
             if (i + 1 >= SYSArgumentCount()) return _OptionError("%s needs a value",a);
             v = SYSArgument(++i);
@@ -159,16 +179,21 @@ static bool _Options(void) {
         if (strcmp(a,"-help") == 0) { _Usage();SYSExit(0);return false; }
         else if (strcmp(a,"-pal") == 0) pal = true;
         else if (strcmp(a,"-ntsc") == 0) pal = false;
+        else if (strcmp(a,"-hannes") == 0) hannes = true;
         else if (strcmp(a,"-nohannes") == 0) hannes = false;
+        else if (strcmp(a,"-nosettings") == 0) keepSettings = false;
         else if (strcmp(a,"-disk") == 0 || strcmp(a,"-tape") == 0 || strcmp(a,"-cart") == 0) {
+            // These three are files, so they go through _HostName() in the same way.
             const char **name = (a[1] == 'd') ? &diskName[0] : (a[1] == 't' ? &tapeName : &cartridgeName);
             *name = _HostName(v);
             if (*name == NULL) return _OptionError("can't read '%s'",v);
         }
         else if (strcmp(a,"-keyjoy") == 0) {
-            if (!_Number(v,&keyJoystick) || keyJoystick < 1 || keyJoystick > 2) return _OptionError("-keyjoy needs 1 or 2, not '%s'",v);
+            if (!_Number(v,&keyJoystick) || keyJoystick < 0 || keyJoystick > 2) return _OptionError("-keyjoy needs 0, 1 or 2, not '%s'",v);
         }
         else if (strcmp(a,"-fast") == 0) fast = true;
+        else if (strcmp(a,"-turbo") == 0) speed = SPEED_TURBO;
+        else if (strcmp(a,"-noturbo") == 0) speed = SPEED_NORMAL;
         else if (strcmp(a,"-dump") == 0) dump = true;
         else if (strcmp(a,"-frames") == 0) {
             if (!_Number(v,&frames) || frames < 1) return _OptionError("-frames needs a number of frames, not '%s'",v);
@@ -177,6 +202,7 @@ static bool _Options(void) {
         else if (strcmp(a,"-keys") == 0) keying = v;
         else if (strcmp(a,"-pctype") == 0) pcTyping = v;
         else if (strcmp(a,"-joy") == 0) {
+            // The port, the bits, and perhaps @ and the frame. Take it apart at the : and the @.
             char port[16],bits[16],frame[16] = "0";
             const char *colon = strchr(v,':'),*at = strchr(v,'@');
             if (colon == NULL || colon - v >= 15) return _OptionError("-joy needs <port>:<bits>[@frame], not '%s'",v);
@@ -215,7 +241,9 @@ static void _TypeText(const char *text) {
  */
 static void _Keys(int frame) {
     static int key = -1,timer = 0;
+    // (Wait for the machine to start up. 120 frames is enough.)
     if (keying == NULL || frame < 120) return;
+    // Waiting for the key to have been down, or up, long enough.
     if (timer > 0) { timer--;return; }
     if (key >= 0) {                                                                 // Let it go
         MCHSetKey(key & 0xFF,false);
@@ -224,6 +252,7 @@ static void _Keys(int frame) {
         return;
     }
     if (*keying == '\0') return;
+    // The next character, and the key that types it.
     char c = *keying++;
     key = -1;
     if (c == '\\' && *keying == 'n') { c = 13;keying++; }
@@ -243,17 +272,21 @@ static void _Keys(int frame) {
  * @return     The key, with 0x100 if shift is needed ; 0 if there's none
  */
 static int _PCKey(const char **text) {
+    // The keys that have no character, by the name they are given between { and }.
     static const struct { const char *name;uint8_t key; } names[] = {
         { "KP+",KEY_KP_PLUS },{ "KP-",KEY_KP_MINUS },{ "KP*",KEY_KP_ASTERISK },{ "KP/",KEY_KP_SLASH },
         { "KP.",KEY_KP_DOT },{ "KP=",0x67 },{ "KPENTER",KEY_KP_ENTER },{ "KP0",KEY_KP_0 },
         { "F1",KEY_F1 },{ "F2",KEY_F1 + 1 },{ "F3",KEY_F1 + 2 },{ "F4",KEY_F1 + 3 },
+        { "F11",KEY_F1 + 10 },{ "F12",KEY_F12 },
         { "UP",KEY_UP },{ "DOWN",KEY_DOWN },{ "LEFT",KEY_LEFT },{ "RIGHT",KEY_RIGHT },
         { "HOME",KEY_HOME },{ "ESC",KEY_ESCAPE },{ "BACKSPACE",KEY_BACKSPACE },{ "GRAVE",KEY_GRAVE },
     };
+    // Each character, and in the same place the key it is on.
     static const char plain[] = "1234567890-=[]\\;',./`";
     static const uint8_t plainKey[] = { KEY_1,KEY_1 + 1,KEY_1 + 2,KEY_1 + 3,KEY_1 + 4,KEY_1 + 5,KEY_1 + 6,
         KEY_1 + 7,KEY_1 + 8,KEY_0,KEY_MINUS,KEY_EQUAL,KEY_LEFTBRACKET,KEY_RIGHTBRACKET,KEY_BACKSLASH,
         KEY_SEMICOLON,KEY_APOSTROPHE,KEY_COMMA,KEY_DOT,KEY_SLASH,KEY_GRAVE };
+    // The same keys with shift.
     static const char shifted[] = "!@#$%^&*()_+{}|:\"<>?~";
     char c = *(*text)++;
     if (c == '{') {                                                                 // A key by name
@@ -262,6 +295,7 @@ static int _PCKey(const char **text) {
         int length = end - *text;
         const char *name = *text;
         *text = end + 1;
+        // {KP1} to {KP9} are next to each other.
         if (length == 3 && name[0] == 'K' && name[1] == 'P' && name[2] >= '1' && name[2] <= '9') return KEY_KP_1 + name[2] - '1';
         for (unsigned i = 0;i < sizeof(names) / sizeof(names[0]);i++) {
             if ((int)strlen(names[i].name) == length && strncmp(names[i].name,name,length) == 0) return names[i].key;
@@ -285,6 +319,7 @@ static int _PCKey(const char **text) {
  */
 static void _PCType(int frame) {
     static int key = -1,timer = 0;
+    // (As in _Keys().)
     if (pcTyping == NULL || frame < 120) return;
     if (timer > 0) { timer--;return; }
     if (key >= 0) {                                                                 // Let it go
@@ -302,20 +337,24 @@ static void _PCType(int frame) {
 }
 
 /**
- * @brief      The screen's text, as the kernal leaves it ($0C00, 40 x 25 screen codes).
+ * @brief      The screen's text, as the kernal leaves it ($0C00, 40 x 25 screen codes), and
+ *             the menu's if it is open.
  */
 static void _Dump(void) {
     for (int row = 0;row < 25;row++) {
         char line[41];
         for (int c = 0;c < 40;c++) {
+            // From screen codes : letters are at 1, and the reverse bit is dropped.
             uint8_t code = MCHPeek(0x0C00 + row * 40 + c) & 0x7F;
             line[c] = code < 0x20 ? code + 0x40 : (code < 0x40 ? code : (code < 0x60 ? code + 0x20 : '.'));
         }
         line[40] = '\0';
+        // Without the spaces on the end.
         int end = 40;
         while (end > 0 && line[end - 1] == ' ') line[--end] = '\0';
         LOG("|%s",line);
     }
+    for (int row = 0;MNULine(row) != NULL;row++) LOG("#%s",MNULine(row));
 }
 
 /**
@@ -329,6 +368,7 @@ static void _Screenshot(const char *name) {
     for (int y = 0;y < DSP_HEIGHT;y++) {
         for (int x = 0;x < DSP_WIDTH;x++) {
             const uint8_t *p = fb + y * DSP_STRIDE + x * 3;
+            // The frame buffer is blue first, and the file red first.
             uint8_t rgb[3] = { p[2],p[1],p[0] };
             fwrite(rgb,1,3,f);
         }
@@ -342,6 +382,7 @@ static void _Screenshot(const char *name) {
 static void _WavHeader(uint32_t samples) {
     uint32_t rate = SNDSampleRate(),bytes = samples * 2;
     uint8_t h[44] = { 'R','I','F','F' };
+    // A .wav's numbers have the low byte first.
     #define PUT32(o,v)  { h[o] = (v) & 0xFF;h[o+1] = ((v) >> 8) & 0xFF;h[o+2] = ((v) >> 16) & 0xFF;h[o+3] = (v) >> 24; }
     PUT32(4,36 + bytes);
     memcpy(h + 8,"WAVEfmt ",8);
@@ -349,6 +390,7 @@ static void _WavHeader(uint32_t samples) {
     PUT32(24,rate);PUT32(28,rate * 2);h[32] = 2;h[34] = 16;
     memcpy(h + 36,"data",4);
     PUT32(40,bytes);
+    // (It is written twice : at the start to leave room, and at the end with the sizes.)
     fseek(wav,0,SEEK_SET);
     fwrite(h,1,44,wav);
 }
@@ -359,10 +401,12 @@ static void _WavHeader(uint32_t samples) {
 static void _WavFrame(void) {
     int16_t stereo[2 * 2048];
     static uint32_t owed = 0;                                                       // (Samples x 100, a frame at a time.)
+    // A frame isn't a whole number of samples, so what is left over goes to the next.
     owed += SNDSampleRate() * 10000 / MCHFrameRate100();
     int n = owed / 100;owed %= 100;
     if (n > 2048) n = 2048;
     TEDSoundSource(stereo,n);
+    // Both sides are the same, so one will do.
     for (int i = 0;i < n;i++) fwrite(&stereo[i * 2],2,1,wav);
     wavSamples += n;
 }
@@ -374,13 +418,61 @@ static bool _FlatOut(void) {
     return MCHStarting() || TAPTurning();
 }
 
+/**
+ * @brief      The turbo CPU's speed : as many times its own as there is time for. The time a
+ *             frame takes is looked at every few frames, and the speed changed in proportion.
+ *             As some of that time isn't the CPU's, that is never quite enough, so it gets
+ *             there in a few steps, without going past.
+ *
+ * @param[in]  took       Microseconds this frame took
+ * @param[in]  frameTime  and how long a frame is
+ */
+static void _Turbo(int took,int frameTime) {
+    static int times = 1,total = 0,count = 0;
+    if (MNUSpeed() != SPEED_TURBO || _FlatOut()) {                                  // Not wanted, or not now
+        // Start from normal speed the next time, and work up.
+        times = 1;total = count = 0;
+        MCHSetTurbo(1);
+        return;
+    }
+    if (fast) { MCHSetTurbo(TURBO_FAST);return; }                                   // (Always the same, for tests.)
+    if (MCHTurbo() != times) {                                                      // The machine is at its own speed
+        total = count = 0;                                                          // for a tape : this frame says
+        MCHSetTurbo(times);                                                         // nothing
+        return;
+    }
+    total += took;count++;
+    if (count < TURBO_FRAMES && took < frameTime) return;                           // (At once if it is too slow.)
+    // If the frames took half the time there is, the CPU can go twice as fast.
+    int target = frameTime * TURBO_PERCENT / 100,average = total / count;
+    if (average < 1) average = 1;
+    int next = (int)((int64_t)times * target / average);
+    if (next == times && average < target * 9 / 10) next++;                         // (Rounded down to what it was.)
+    if (next > TURBO_MOST) next = TURBO_MOST;
+    if (next < 1) next = 1;
+    times = next;total = count = 0;
+    MCHSetTurbo(times);
+}
+
+/**
+ * @brief      The emulator : set everything up from the options and settings, then run frames
+ *             until it is told to stop.
+ *
+ * @return     0 (the program's exit code is SYSExit()'s)
+ */
 int AppMain(void) {
     if (!_Options()) return 0;                                                      // (-help, or a mistake.)
+    // The platform's parts.
     DSPInitialise();
     INPInitialise();
     SNDInitialise();
     STGInitialise();
+    if (keepSettings) CFGLoad();
+    if (pal < 0) pal = settings.pal;                                                // The command line's, or those.
+    if (hannes < 0) hannes = settings.hannes;
+    if (keyJoystick < 0) keyJoystick = settings.keyJoystick;
 
+    // The ROMs are part of the program.
     MCHROMS roms = {
         .kernalPAL = rom_kernalPAL,.kernalNTSC = rom_kernalNTSC,
         .basic = rom_basic,
@@ -389,11 +481,18 @@ int AppMain(void) {
     MCHCONFIG config = { .pal = pal,.hannes = hannes };
     MCHInitialise(&roms,&config);
     MCHSetKeyJoystick(keyJoystick);
-    for (int d = 0;d < DRV_UNITS;d++) if (diskName[d] != NULL) DRVInsert(d,diskName[d]);
+    MNUInitialise(rom_kernalPAL + MENU_FONT,speed >= 0 ? (SPEED)speed : settings.speed,keepSettings);
+    // The units' disks : the command line's, or where they were left.
+    for (int d = 0;d < DRV_UNITS;d++) {
+        if (diskName[d] != NULL) DRVInsert(d,diskName[d]);
+        else if (settings.disk[d][0] != '\0') DRVInsert(d,settings.disk[d]);
+    }
+    // What is plugged in, then what is to be started, then what is to be typed.
     if (cartridgeName != NULL) MCHInsertCartridge(cartridgeName);
     if (tapeName != NULL && TAPInsert(tapeName)) TAPPlay(true);
     if (startName != NULL) MCHStart(startName);
     if (typeText != NULL) _TypeText(typeText);
+    // With -wav the sound goes to the file and not the speaker.
     if (wavName != NULL) {
         wav = fopen(wavName,"wb");
         if (wav != NULL) _WavHeader(0);
@@ -402,31 +501,50 @@ int AppMain(void) {
     }
     LOG("C264 on %s : %s%s",SYSPlatform(),pal ? "PAL" : "NTSC",hannes ? ", Hannes 256K" : "");
 
-    uint64_t frameTime = 100000000ull / MCHFrameRate100();                          // Microseconds
+    // next is when the next frame is due.
     uint64_t next = SYSMicroseconds();
     int count = 0;
     uint64_t busy = 0;
+    bool menu = false;
     while (SYSRunning() && (frames == 0 || count < frames)) {
+        // The tests' typing and joystick.
         _Keys(count);
         _PCType(count);
         if (joyPort != 0 && count == joyFrame) MCHSetJoystick(joyPort,joyBits);
+        uint64_t frameTime = 100000000ull / MCHFrameRate100();                      // Microseconds (the menu can change it)
         uint64_t start = SYSMicroseconds();
-        MCHFrame();
-        if (wav != NULL) _WavFrame();
-        busy += SYSMicroseconds() - start;
+        if (MNUUpdate() != menu) {                                                  // Opened or closed
+            // (The sound's source is taken away while the menu is open, or it would hold the last
+            // note.)
+            menu = !menu;
+            if (wav == NULL) SNDSetSource(menu ? NULL : TEDSoundSource);
+        }
+        // The machine only runs while the menu is closed.
+        if (!menu) {
+            MCHFrame();
+            if (wav != NULL) _WavFrame();
+        }
+        // The time it took is for the log, and to set the turbo CPU's speed.
+        int took = (int)(SYSMicroseconds() - start);
+        busy += took;
+        if (!menu) _Turbo(took,(int)frameTime);
         count++;
         if (count % 300 == 0) {                                                     // How long a frame takes
-            LOG("Frame %d : %d us of %d",count,(int)(busy / 300),(int)frameTime);
-            busy = 0;
+            static uint64_t cycles = 0;                                             // and how fast the CPU was
+            LOG("Frame %d : %d us of %d, the CPU at %d kHz",count,(int)(busy / 300),(int)frameTime,
+                (int)((cpu.cycles - cycles) * 1000 / (300 * frameTime)));
+            busy = 0;cycles = cpu.cycles;
         }
         SYSUpdate();
-        if (!fast && !_FlatOut()) {
+        // Wait for the frame's time to be up, unless it is to go as fast as it can.
+        if (!fast && (menu || (MNUSpeed() != SPEED_UNLIMITED && !_FlatOut()))) {
             next += frameTime;
             uint64_t now = SYSMicroseconds();
             if (now + 100000 < next || now > next + 100000) next = now;             // (Far out : start again.)
             while (SYSMicroseconds() < next) SYSUpdate();
         }
     }
+    // -ram, -wav, -dump and -screenshot, now that it has stopped.
     if (ramName != NULL) {
         FILE *f = fopen(ramName,"wb");
         for (int a = 0;a < 0x10000 && f != NULL;a++) fputc(MCHPeek(a),f);

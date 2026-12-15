@@ -20,6 +20,7 @@ import os,sys
 
 colours = []
 for line in open(sys.argv[1]):
+    # A line is red, green and blue in hex. # starts a comment.
     line = line.split("#")[0].strip()
     if line == "": continue
     r,g,b = [int(x,16) for x in line.split()[:3]]

@@ -99,6 +99,7 @@ typedef struct _ted {
 extern TED ted;
 extern const uint32_t tedPalette[128];                                              // 0xRRGGBB : luminance << 4 | hue
 
+// The machine calls these.
 void TEDReset(bool pal);
 uint8_t TEDRead(uint8_t reg,int tick);                                              // $FF00-$FF1F (reg 0-31) ; tick :
 void TEDWrite(uint8_t reg,uint8_t value,int tick);                                  // fast cycles into the line (0-113)

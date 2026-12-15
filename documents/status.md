@@ -9,19 +9,18 @@ Kept up to date with each stage of [plan.md](plan.md). Last changed 15th Decembe
 | 2. Programs, tapes and cartridges | **Done** |
 | 3. The Hannes 256K | **Done** |
 | 4. The software, and the TED's accuracy | **Done** |
-| 5. The menu and settings | Not started. `loading.md` is written but for the menu's part |
+| 5. The menu and settings | **Done** on the PC. On the board the menu opens and lists the SD card, with simulated keys |
 | 6. The debugger, and control from the PC | Not started |
 | 7. Solder's SID Card | Not started |
 | 8. TED-X | Not started : [specified](ted-x.md) |
-| 9. The board | Started : it runs, and boots to READY. at 2.9 times real speed |
+| 9. The board | Started : it runs, and boots to READY. with time to spare |
 | 10. Documents | Not started (the README is up to date) |
 
 ## Tests
 
-The machine's 22 tests pass as a C264 : booting and the clock (PAL and NTSC), disks, the 256K, the
-keyboard, the PC's keypad, the joysticks and the sound. The CPU's tests (Klaus Dormann's,
-the interrupt test, Tom Harte's 2,440,000) passed earlier the same day ; the CPU hasn't
-changed since.
+The machine's 40 tests pass : booting and the clock (PAL and NTSC), disks, the 256K, the keyboard,
+the PC's keypad, the joysticks, the sound, the turbo CPU and the menu. So do the CPU's (Klaus Dormann's, the
+interrupt test, Tom Harte's 2,440,000).
 
 ## 0. The machine
 
@@ -38,7 +37,7 @@ changed since.
   `c1541` agrees with what is written in each kind of image.
 - Two fast loaders, recognised by their drive code and acted out, not run (`fastload.c`) : ULoad
   Model 3, which the IEC editions of games use, and Synergy's, for its demos.
-- **Not done** : relative files, DNP images. No key changes disks yet : the menu will.
+- **Not done** : relative files, DNP images. F11 changes disks in a swap list.
 
 ## 2. Programs, tapes and cartridges
 
@@ -81,6 +80,15 @@ These don't run, as an SD2IEC has no 1541 in it to run their code :
 
 Lykia Prologue (C64) is for the C64, not this machine.
 
+## 5. The menu and settings
+
+- F12 : start a file ; a disk for each unit ; the tape, PLAY and rewind ; the cartridge ; PAL or NTSC,
+  the 256K, the speed and the keypad ; reset and power on. `loading.md` says how to use it.
+- Kept in `C264.CFG` on the storage. The command line's options are used instead where given.
+- The turbo CPU : as many times its own speed as there is time for, worked out every 5 frames
+  (`main.c`, `c264_machine.c`). Games, demos, fast loaders and a tape start with it as without it.
+- **Not done** : starting each type of file from the menu on the board, with a real keyboard.
+
 ## To settle
 
 - cbm364 is MIT, and the drive code came from c65-emulator, which is GPLv2 : before this is
@@ -88,13 +96,27 @@ Lykia Prologue (C64) is for the C64, not this machine.
 
 ## Speed on the board
 
-Measured on the board (ESP32-P4, 360 MHz), PAL, with no limit. A real one's CPU is 1.77 MHz at
-its fastest, and 1.14 MHz on average with the screen on.
+Measured on the board (ESP32-P4, 360 MHz), PAL. A real one's CPU is 1.77 MHz at its fastest, and
+1.14 MHz on average with the screen on.
 
-| What | 7501 | Times real |
-| --- | --- | --- |
-| The CPU alone, flat memory : Klaus Dormann's test | 17.4 MHz | |
-| The CPU alone : copying a page | 18.7 MHz | |
-| The machine, screen off, copying a page | 7.0 MHz | 4.1 |
-| The machine at READY. | 3.4 MHz | 3.0 |
-| The machine, a BASIC loop | 2.3 MHz | 2.0 |
+With the turbo CPU, so the rest is at its real speed :
+
+| What | 7501 |
+| --- | --- |
+| At READY., a BASIC loop, or copying memory | 10.3 MHz |
+| Copying memory, screen off | 13.6 MHz |
+| Reading a TED register over and over | 4.6 MHz |
+
+With no limit, so everything is faster :
+
+| What | 7501 at first | Now | Times real |
+| --- | --- | --- | --- |
+| At READY. | 3.4 MHz | 3.8 MHz | 3.4 |
+| A BASIC loop | 2.3 MHz | 3.8 MHz | 3.3 |
+| Screen off, copying a page | 7.0 MHz | 8.6 MHz | 5.1 |
+| The CPU alone, copying a page | 18.7 MHz | 19.9 MHz | |
+
+What changed : a jump table for the opcodes (ESP-IDF turns them off), and a page table each for ROM
+and RAM, as BASIC goes from one to the other for every byte. What is left to do : most of a frame is
+spent drawing, which needn't be done for every frame with no limit, and could be on the other core ;
+and the CPU still takes about 60 of the board's cycles for an instruction, which is more than it should.

@@ -21,6 +21,7 @@
 #include "platform_pc.h"
 
 #ifdef _WIN32
+// Windows' sockets and everyone else's are nearly the same : these are the differences.
 #include <winsock2.h>
 #include <conio.h>
 typedef SOCKET SOCKETHANDLE;
@@ -51,6 +52,12 @@ typedef int SOCKETHANDLE;
 static SOCKETHANDLE listener = NO_SOCKET;                                           // -control's port
 static SOCKETHANDLE client = NO_SOCKET;                                             // and who is connected to it
 
+/**
+ * @brief      Have a socket give up at once if it would have to wait, so the machine is never
+ *             held up.
+ *
+ * @param[in]  s  The socket
+ */
 static void _NonBlocking(SOCKETHANDLE s) {
     #ifdef _WIN32
     u_long on = 1;ioctlsocket(s,FIONBIO,&on);
@@ -69,15 +76,18 @@ static void _NonBlocking(SOCKETHANDLE s) {
 bool _PCListen(int port) {
     #ifdef _WIN32
     WSADATA wsa;
+    // (Windows has to be asked for sockets first.)
     if (WSAStartup(MAKEWORD(2,2),&wsa) != 0) return false;
     #endif
     listener = socket(AF_INET,SOCK_STREAM,0);
     if (listener == NO_SOCKET) return false;
+    // The port can be used again at once after the program ends.
     int on = 1;
     setsockopt(listener,SOL_SOCKET,SO_REUSEADDR,(const char *)&on,sizeof(on));
     struct sockaddr_in address = { 0 };
     address.sin_family = AF_INET;
     address.sin_port = htons(port);
+    // Only this computer can connect.
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(listener,(struct sockaddr *)&address,sizeof(address)) != 0 || listen(listener,1) != 0) {
         CLOSE_SOCKET(listener);listener = NO_SOCKET;
@@ -96,11 +106,15 @@ static void _Accept(void) {
     SOCKETHANDLE s = accept(listener,NULL,NULL);
     if (s == NO_SOCKET) return;
     _NonBlocking(s);
+    // Send small pieces at once, not saved up, as the link is questions and answers.
     int on = 1;
     setsockopt(s,IPPROTO_TCP,TCP_NODELAY,(const char *)&on,sizeof(on));
     client = s;
 }
 
+/**
+ * @brief      Close the connection. Another can then be made.
+ */
 static void _Drop(void) {
     CLOSE_SOCKET(client);client = NO_SOCKET;
 }
@@ -116,9 +130,11 @@ void SYSSerialWrite(const uint8_t *data,int count) {
         fwrite(data,1,count,stdout);fflush(stdout);
         return;
     }
+    // Someone may just have connected.
     _Accept();
     uint32_t start = SYSClock();
     while (count > 0 && client != NO_SOCKET && SYSClock() - start < 1000) {
+        // As much as it takes. If it's full, wait a little and try again.
         int sent = send(client,(const char *)data,count,SEND_FLAGS);
         if (sent > 0) {
             data += sent;count -= sent;
@@ -139,6 +155,7 @@ int SYSSerialRead(void) {
         if (client == NO_SOCKET) return -1;
         uint8_t byte;
         int n = recv(client,(char *)&byte,1,0);
+        // 0 is the other end closing, and less than 0 an error, or just nothing there yet.
         if (n == 1) return byte;
         if (n == 0 || !WOULD_BLOCK()) _Drop();                                      // Closed, or broken.
         return -1;
@@ -146,6 +163,7 @@ int SYSSerialRead(void) {
     #ifdef _WIN32
     return _kbhit() ? (int)(uint8_t)_getch() : -1;
     #else
+    // Is there anything typed ? (Only a whole line is passed on by the terminal.)
     struct pollfd input = { .fd = 0,.events = POLLIN };
     if (poll(&input,1,0) <= 0 || !(input.revents & POLLIN)) return -1;
     uint8_t byte;

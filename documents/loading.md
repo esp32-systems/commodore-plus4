@@ -106,6 +106,8 @@ each line, `OPEN 15,8,15,"XS:AUTOSWAP.LST":CLOSE 15` puts the first one in.
 
 `-keyjoy 1` or `-keyjoy 2` makes the keypad a joystick : 8 4 6 2 move, 0 or 5 fires.
 
+F12 is [the menu](#2-from-the-menu), and F11 the next disk of a swap list.
+
 ### If it doesn't run
 
 - **It stops after loading, or a disk's program asks for unit 8** : it probably needs a real
@@ -117,5 +119,67 @@ each line, `OPEN 15,8,15,"XS:AUTOSWAP.LST":CLOSE 15` puts the first one in.
 
 ## 2. From the menu
 
-There is no menu yet : it is stage 5 of [the plan](plan.md), and this part is written when that
-is done.
+**F12** opens the menu, on the PC and the board, and closes it. The computer stops while it is open.
+
+| Key | Does |
+| --- | --- |
+| Up, Down, Page Up, Page Down, Home, End | Move |
+| Return | Choose |
+| Left, Right | Change a setting. In a list of files, Left goes up a folder |
+| Letters | In a list of files, the next name that starts with them |
+| Esc | Back, or closes the menu |
+
+The files are those on the SD card. On the PC that is the directory given by `-storage`, or the
+current one.
+
+### Start something
+
+Choose **Start**, go into the folder, and press Return on the file :
+
+| File | What happens |
+| --- | --- |
+| `.prg` `.p00` | It is loaded and run |
+| `.d64` `.d71` `.d81` | It goes in unit 8, and its first program is loaded and run |
+| `.tap` | It goes in the datasette with PLAY pressed, and is loaded and run |
+| `.crt` `.bin` `.rom` | It is plugged in and started. For a cartridge in two files, choose either |
+
+Starting anything powers on first, and takes out any cartridge.
+
+### Put something in without starting it
+
+| Line | Does |
+| --- | --- |
+| Unit 8 to Unit 11 | Puts in the disk you choose. `(this folder)` makes the folder itself the disk |
+| Tape | Puts in a tape, stopped. `(no tape)` takes it out |
+| PLAY | Presses PLAY, or STOP. It shows how far the tape has gone |
+| Rewind | Back to the start, stopped |
+| Cartridge | Plugs one in, and powers on. `(no cartridge)` takes it out |
+
+Then close the menu, and use BASIC as in part 1 : `DIRECTORY`, `DLOAD "NAME"`, `LOAD "",1,1`.
+
+### When a program asks for another disk
+
+- **From the menu** : F12, Unit 8, choose the disk, F12. The program is still running.
+- **With F11** : if the disks' folder has a `.lst` file with their names, a line each, F11 puts in
+  the next one, and Shift and F11 the one before. F12 shows which is in.
+
+### Settings
+
+| Line | |
+| --- | --- |
+| Video | PAL or NTSC. Closing the menu then powers on |
+| Memory | With or without the Hannes 256K. The same |
+| Speed | Normal ; turbo CPU ; or unlimited (below) |
+| Keypad | Numbers, or joystick 1 or 2 |
+| Reset | The reset button : the memory is kept |
+| Power on | Off and on again |
+
+**Turbo CPU** runs the 7501 as fast as there is time for, about 10 MHz on the board, with the screen,
+sound and timers at their real speed. It is good for BASIC and for anything that makes you wait. Games
+that time themselves by counting cycles run too fast, and colour effects timed that way are wrong :
+use normal for those. It goes back to normal by itself for tapes and fast loaders. **Unlimited** speeds up
+everything, the sound and the clock too. (`-turbo` and `-noturbo` on the command line.)
+
+The settings, the disks in the units and the folder are kept in `C264.CFG` on the SD card, for the next
+time. The tape and cartridge aren't. Options on the command line are used instead of them, and
+`-nosettings` ignores them. Delete the file to go back to the defaults.

@@ -12,6 +12,7 @@
 #include "platform.h"
 #include "platform_pc.h"
 
+// The makefile gives the application's name.
 #ifndef APPNAME
 #define APPNAME "application"
 #endif
@@ -27,6 +28,7 @@ static SDL_Window *window = NULL;
 void DSPInitialise(void) {
     if (frameBuffer != NULL) return;
     frameBuffer = calloc(DSP_STRIDE * DSP_HEIGHT,1);
+    // SDL is given the same memory, so nothing need be copied.
     frameSurface = SDL_CreateSurfaceFrom(DSP_WIDTH,DSP_HEIGHT,SDL_PIXELFORMAT_BGR24,frameBuffer,DSP_STRIDE);
     if (pcHeadless) return;
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
@@ -59,6 +61,11 @@ void _PCDisplayPresent(SDL_Window *w) {
     SDL_UpdateWindowSurface(w);
 }
 
+/**
+ * @brief      The frame buffer, to draw straight into.
+ *
+ * @return     Its first byte : DSP_STRIDE bytes a line
+ */
 uint8_t *DSPFrameBuffer(void) {
     return frameBuffer;
 }

@@ -34,12 +34,22 @@
 #include "platform.h"
 #include "c264_private.h"
 
+// A slot is 16K. The biggest Magic Cart is 2M, which is 128 of them.
 #define SLOT_SIZE       (0x4000)
 #define MAX_BANKS       (128)
 
 static uint8_t *memory = NULL;                                                      // The ROMs in it
+// The file it came from, or "".
 static char cartridgeName[STG_MAX_PATH] = "";
 
+/**
+ * @brief      A number from a .crt, which has the high byte first.
+ *
+ * @param[in]  p      Where it is
+ * @param[in]  bytes  How many bytes
+ *
+ * @return     The number
+ */
 static uint32_t _Big(const uint8_t *p,int bytes) {                                  // High byte first
     uint32_t v = 0;
     while (bytes-- > 0) v = (v << 8) | *p++;
@@ -59,6 +69,7 @@ static void _Unplug(void) {
  * @brief      A ROM smaller than its 16K is there as many times as fills it.
  */
 static void _Fill(uint8_t *slot,uint32_t size) {
+    // Double what is there until it is full.
     while (size > 0 && size < SLOT_SIZE) {
         uint32_t n = (size * 2 <= SLOT_SIZE) ? size : SLOT_SIZE - size;
         memcpy(slot + size,slot,n);
@@ -75,27 +86,35 @@ static void _Fill(uint8_t *slot,uint32_t size) {
  * @return     NULL, or what is wrong with it
  */
 static const char *_ReadCRT(const uint8_t *data,uint32_t size) {
+    // The header says how long it is, and what kind of cartridge it has.
     uint32_t at = _Big(data + 16,4);
     int type = _Big(data + 22,2);
     if (type > 1) return "that type of cartridge isn't emulated";
+    // A plain one has four slots : two cartridges of 32K.
     int slots = (type == 0) ? 4 : MAX_BANKS,top = 0;
     memory = malloc(slots * SLOT_SIZE);
     if (memory == NULL) return "no memory";
+    // What isn't in the file reads as $FF.
     memset(memory,0xFF,slots * SLOT_SIZE);
+    // After the header, a packet for each ROM : "CHIP", its length, bank, address and size, then the
+    // ROM.
     while (at + 16 <= size && memcmp(data + at,"CHIP",4) == 0) {
         uint32_t length = _Big(data + at + 4,4),bytes = _Big(data + at + 14,2);
         int bank = _Big(data + at + 10,2),address = _Big(data + at + 12,2);
         if (bytes == 0 || bytes > SLOT_SIZE || at + 16 + bytes > size) return "a damaged .crt";
+        // A plain one's place comes from its bank and address : a Magic Cart's, just the bank.
         int slot = (type == 0) ? bank * 2 + (address >= 0xC000 ? 1 : 0) : bank;
         if (slot >= slots) return "a .crt with too many banks";
         memcpy(memory + slot * SLOT_SIZE,data + at + 16,bytes);
         _Fill(memory + slot * SLOT_SIZE,bytes);
         if (type == 0) _mchCartridge.rom[slot] = memory + slot * SLOT_SIZE;
         if (slot >= top) top = slot + 1;
+        // On to the next, not trusting the length if it's too short.
         at += (length >= 16 + bytes) ? length : 16 + bytes;
     }
     if (top == 0) return "a .crt with nothing in it";
     if (type == 1) {
+        // The number of banks goes up to a power of 2, so the bank register can be masked.
         int banks = 1;
         while (banks < top) banks *= 2;
         _mchCartridge.banks = memory;_mchCartridge.bankCount = banks;
@@ -107,7 +126,9 @@ static const char *_ReadCRT(const uint8_t *data,uint32_t size) {
  * @brief      Take in a raw ROM.
  */
 static const char *_ReadRaw(const uint8_t *data,uint32_t size) {
+    // 2 bytes more than a whole number of 8Ks.
     if (size >= 2 && (size & 0x1FFF) == 2) { data += 2;size -= 2; }                // (A load address first.)
+    // A Magic Cart is at least 128K, and a power of 2.
     bool magic = size >= 0x20000 && (size & (size - 1)) == 0 && size <= MAX_BANKS * SLOT_SIZE;
     if (size == 0 || (size > 2 * SLOT_SIZE && !magic)) return "not the size of a cartridge";
     memory = malloc(magic ? size : 2 * SLOT_SIZE);
@@ -118,6 +139,7 @@ static const char *_ReadRaw(const uint8_t *data,uint32_t size) {
         _mchCartridge.banks = memory;_mchCartridge.bankCount = size / SLOT_SIZE;
         return NULL;
     }
+    // The low half, then the high if there is more than 16K.
     _mchCartridge.rom[0] = memory;
     if (size > SLOT_SIZE) {
         _mchCartridge.rom[1] = memory + SLOT_SIZE;
@@ -139,12 +161,14 @@ static void _ReadPair(const char *name) {
         const char *at = strstr(name,half[i]);
         if (at == NULL) continue;
         char other[STG_MAX_PATH];
+        // The same name, but for which half it says it is.
         snprintf(other,sizeof(other),"%.*s%s%s",(int)(at - name),name,half[1 - i],at + strlen(half[i]));
         FILE *f = STGOpen(other,"rb");
         if (f == NULL) return;
         uint8_t *second = memory + SLOT_SIZE;
         _Fill(second,fread(second,1,SLOT_SIZE,f));
         fclose(f);
+        // The one already read goes where its name says.
         _mchCartridge.rom[i] = memory;_mchCartridge.rom[1 - i] = second;
         LOG("Cartridge %s",other);
         return;
@@ -164,13 +188,17 @@ bool MCHInsertCartridge(const char *name) {
     FILE *f = STGExists(name,&entry) && !entry.isDirectory ? STGOpen(name,"rb") : NULL;
     const char *problem = NULL;
     if (f == NULL) { LOG("Can't read %s",name);return false; }
+    // (The size is looked at before the memory is taken, so a huge file isn't tried.)
     uint8_t *data = (entry.size <= 0x210000) ? malloc(entry.size + 1) : NULL;
+    // The old one goes first, to leave room.
     _Unplug();
     if (data == NULL) problem = "too big";
     else if (fread(data,1,entry.size,f) != entry.size) problem = "can't be read";
+    // A real .crt says so at the start. Anything else is a raw ROM.
     else if (entry.size > 64 && memcmp(data,"PLUS4 CARTRIDGE ",16) == 0) problem = _ReadCRT(data,entry.size);
     else {
         problem = _ReadRaw(data,entry.size);
+        // Only one that fits in a half can be one of a pair.
         if (problem == NULL && entry.size <= SLOT_SIZE + 2) _ReadPair(name);
     }
     fclose(f);
@@ -182,6 +210,7 @@ bool MCHInsertCartridge(const char *name) {
     }
     snprintf(cartridgeName,sizeof(cartridgeName),"%s",name);
     LOG("Cartridge %s",name);
+    // As with a real one, the power is off to plug it in.
     MCHReset();
     return true;
 }
@@ -195,6 +224,11 @@ void MCHRemoveCartridge(void) {
     MCHReset();
 }
 
+/**
+ * @brief      The cartridge plugged in.
+ *
+ * @return     Its file's name ; "" for none
+ */
 const char *MCHCartridge(void) {
     return cartridgeName;
 }

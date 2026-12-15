@@ -37,6 +37,7 @@ typedef struct _stgentry {                                                      
 
 typedef struct _stgdirectory STGDIRECTORY;                                          // An open directory
 
+// The card, files, then directories.
 void STGInitialise(void);                                                           // Mount the card
 bool STGAvailable(void);                                                            // Is there a card ?
 

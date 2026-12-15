@@ -11,5 +11,6 @@
 
 #pragma once
 
+// The board and the PC each have their own of these.
 const char *_STGRoot(void);                                                         // The host's path to the top of the card
 bool _STGMount(void);                                                               // Make it ready : true if there is one

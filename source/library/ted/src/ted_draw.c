@@ -47,6 +47,7 @@
 #include "ted.h"
 #include "ted_private.h"
 
+// The display is 1280 wide, so there are 426 pixels of 3, with 2 over.
 #define BORDER_PIXELS   (53)                                                        // TED pixels of border each side
 #define LINE_PIXELS     (BORDER_PIXELS * 2 + 320)
 #define LINE_WORDS      ((LINE_PIXELS + 3) / 4)
@@ -55,6 +56,8 @@
 
 static uint8_t colourBGR[128][3];                                                   // The palette, as the display wants it
 static bool paletteReady = false;
+// A line that is the same as it was needn't be sent again. The hash stands for it, so that the
+// colours needn't be kept.
 static uint32_t lineHash[TED_DISPLAY_LINES];                                        // What was sent to each line
 static bool lineSent[TED_DISPLAY_LINES];
 
@@ -71,8 +74,10 @@ void TEDRedraw(void) {
  */
 static void _Expand(uint8_t *out,const uint8_t *colour) {
     for (int x = 0;x < LINE_PIXELS;x++) {
+        // The display's bytes are blue, green, red.
         const uint8_t *c = colourBGR[colour[x]];
         uint8_t b = c[0],g = c[1],r = c[2];
+        // The same three times, written out as this is most of the work for a line.
         out[0] = b;out[1] = g;out[2] = r;
         out[3] = b;out[4] = g;out[5] = r;
         out[6] = b;out[7] = g;out[8] = r;
@@ -109,18 +114,24 @@ static inline uint8_t *_Multi(uint8_t *p,uint8_t bits,const uint8_t *colour) {
  */
 static void _Picture(uint8_t *p,const uint8_t *reg) {
     uint8_t background = reg[0x15] & 0x7F;
+    // The three mode bits together : $40 extended, $20 bitmap, $10 multicolour.
     int mode = (reg[0x06] & 0x60) | (reg[0x07] & 0x10);
     if (ted.idle) {                                                                 // No row : nothing fetched
         uint8_t bits = MCHVideoMemory(0xFFFF,false)[0];                             // but this byte, in black
         for (int c = 0;c < 40;c++) p = _Hires(p,bits,0,background);
         return;
     }
+    // Which of the character's 8 lines this is.
     int line = ted.ycounter;
     const uint8_t *attribute = ted.attributes,*code = ted.characters;
     bool characters256 = (reg[0x07] & 0x80) != 0;
+    // $FF12 bit 2 : shapes from ROM or RAM.
     bool fromROM = (reg[0x12] & 0x04) != 0;
+    // $FF13 has where the characters are. With 256 of them, or extended colour, it is every 2K, or
+    // else every 1K. (The kernal's are in ROM at $D000.)
     uint16_t charBase = (reg[0x13] & (((reg[0x06] & 0x40) || characters256) ? 0xF8 : 0xFC)) << 8;
     const uint8_t *charset = MCHVideoMemory(charBase,fromROM) + line;
+    // $FF12 bits 3-5 : which 8K the bitmap is in.
     const uint8_t *bitmap = MCHVideoMemory((reg[0x12] & 0x38) << 10,fromROM);
     bool showing = (ted.cursorPhase & 0x10) != 0;                                   // The cursor, and flashing characters
 
@@ -131,12 +142,16 @@ static void _Picture(uint8_t *p,const uint8_t *reg) {
             if (position < 0) position += 0x400;
             for (int c = 0;c < 40;c++) {
                 uint8_t ch = code[c],a = attribute[c],bits;
+                // Flashing characters (attribute bit 7) are blank when the cursor is.
                 if (characters256) {
+                    // All 256 have a shape, so there is no reverse.
                     bits = ((a & 0x80) && !showing) ? 0 : charset[ch * 8];
                 } else {
+                    // The top bit of the code turns the character inside out.
                     uint8_t reverse = (ch & 0x80) ? 0xFF : 0x00;
                     bits = ((a & 0x80) && !showing) ? reverse : (charset[(ch & 0x7F) * 8] ^ reverse);
                 }
+                // The cursor does the same again.
                 if (c == position && showing) bits ^= 0xFF;
                 p = _Hires(p,bits,a & 0x7F,background);
             }
@@ -144,9 +159,12 @@ static void _Picture(uint8_t *p,const uint8_t *reg) {
         }
         case 0x10: {                                                                // Multicolour text
             uint8_t colour[4] = { background,reg[0x16] & 0x7F,reg[0x17] & 0x7F,0 };
+            // (There is no reverse here : the top bit is ignored, or part of the code.)
             uint8_t mask = characters256 ? 0xFF : 0x7F;
             for (int c = 0;c < 40;c++) {
                 uint8_t bits = charset[(code[c] & mask) * 8],a = attribute[c];
+                // Attribute bit 3 picks multicolour or plain for each character, so only 8 colours
+                // are left.
                 if (a & 0x08) {
                     colour[3] = a & 0x77;
                     p = _Multi(p,bits,colour);
@@ -159,6 +177,7 @@ static void _Picture(uint8_t *p,const uint8_t *reg) {
         case 0x40: {                                                                // Extended colour text
             for (int c = 0;c < 40;c++) {
                 uint8_t ch = code[c];
+                // The code's top two bits pick the background.
                 p = _Hires(p,charset[(ch & 0x3F) * 8],attribute[c] & 0x7F,reg[0x15 + (ch >> 6)] & 0x7F);
             }
             break;
@@ -166,9 +185,11 @@ static void _Picture(uint8_t *p,const uint8_t *reg) {
         case 0x20:                                                                  // Bitmap
         case 0x30: {                                                                // Multicolour bitmap
             uint8_t colour[4] = { background,0,0,reg[0x16] & 0x7F };
+            // A row of the bitmap is 40 groups of 8 bytes, as characters are.
             int address = ted.displayRow * 8 + line;
             for (int c = 0;c < 40;c++) {
                 uint8_t bits = bitmap[(address + c * 8) & 0x1FFF],a = attribute[c],ch = code[c];
+                // The character matrix has the two hues, and the attributes the two brightnesses.
                 uint8_t one = ((a & 0x07) << 4) | (ch >> 4),zero = (a & 0x70) | (ch & 0x0F);
                 if (mode == 0x20) {
                     p = _Hires(p,bits,one,zero);
@@ -192,13 +213,16 @@ static void _Line(uint8_t *colour,const uint8_t *reg) {
     uint8_t border = reg[0x19] & 0x7F;
     bool columns40 = (reg[0x07] & 0x08) != 0;
     if (ted.blank) {
+        // The border covers it all.
         memset(colour,border,LINE_WORDS * 4);
         return;
     }
     int scroll = reg[0x07] & 7;
     uint8_t *p = colour + BORDER_PIXELS;
+    // Scrolled right, the gap on the left is the background.
     memset(p,reg[0x15] & 0x7F,scroll);
     _Picture(p + scroll,reg);                                                       // (May run 7 into the right border.)
+    // The border goes over the picture : 38 columns is the same picture with a wider one.
     memset(colour,border,BORDER_PIXELS + (columns40 ? 0 : 8));
     int right = BORDER_PIXELS + (columns40 ? 320 : 312);
     memset(colour + right,border,LINE_WORDS * 4 - right);
@@ -211,6 +235,7 @@ void _TEDDrawLine(void) {
     int y = ted.tvLine - (ted.lines - TED_DISPLAY_TOP - ted.vsyncLine);             // (Raster lines-16 is y 0.)
     if (y < 0 || y >= TED_DISPLAY_LINES) return;
 
+    // The first time, turn the palette round for the display.
     if (!paletteReady) {
         for (int i = 0;i < 128;i++) {
             colourBGR[i][0] = tedPalette[i] & 0xFF;
@@ -223,16 +248,20 @@ void _TEDDrawLine(void) {
     uint32_t words[LINE_WORDS + 3];                                                 // The line's colours
     uint8_t *colour = (uint8_t *)words;
     uint8_t reg[0x20];
+    // Start with the registers as they were when the line did.
     memcpy(reg,ted.lineReg,sizeof(reg));
     _Line(colour,reg);
     for (int i = 0;i < ted.changes;i++) {                                           // Changes part way along
         const TEDCHANGE *c = &ted.change[i];
         uint8_t value = c->value;
         if (c->reg == 0x07 && c->tick > SCROLL_CYCLE) value = (value & ~7) | (reg[0x07] & 7);    // (From the next line.)
+        // Draw the line again as it would be with the change, and use it from there on. Most lines
+        // have none.
         reg[c->reg] = value;
         int x = BORDER_PIXELS + (c->tick - PICTURE_CYCLE) * 4;
         if (c->reg < 0x15) x -= (c->tick - PICTURE_CYCLE) & 1 ? 4 : 0;               // (Not a colour : by the character.)
         if (x < 0) x = 0;
+        // (Past the right edge, but the next one still needs it.)
         if (x >= LINE_PIXELS) continue;
         uint32_t after[LINE_WORDS + 3];
         _Line((uint8_t *)after,reg);
@@ -240,11 +269,13 @@ void _TEDDrawLine(void) {
     }
 
     uint32_t hash = 2166136261u;                                                    // FNV-1a, a word at a time
+    // (The array is whole words, with nothing unset in it.)
     for (int i = 0;i < LINE_WORDS;i++) hash = (hash ^ words[i]) * 16777619u;
     if (!lineSent[y] || lineHash[y] != hash) {
         lineSent[y] = true;lineHash[y] = hash;
         uint8_t *out = DSPLineBuffer();
         _Expand(out,colour);
+        // Three display lines for each.
         DSPLineOutput(out,y * 3,3);
     }
 }

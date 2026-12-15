@@ -38,6 +38,10 @@
 //      changes. A page that isn't plain memory (zero page, for the port, and the I/O at
 //      $FDxx-$FFxx) has no table entry, and goes through _IORead / _IOWrite.
 //
+//      There are two tables for reading, with the ROM selected and without, as BASIC goes
+//      from one to the other for every byte of a program : $FF3E and $FF3F only change which
+//      is used. The CPU keeps that one in a local, and looks again after any write to I/O.
+//
 // *******************************************************************************************
 // *******************************************************************************************
 
@@ -49,15 +53,24 @@
 #include "tape.h"
 #include "c264_private.h"
 
+// The computer's own 64K, which is all the TED can see.
 static uint8_t ram[0x10000 + 0x800];                                                // (+2K : the TED may fetch past the end.)
 static uint8_t *hannesRAM = NULL;                                                   // Banks 0-2, if fitted
 static bool hannesFitted;
+// $FD16, the Hannes register : the bank (3 is the stock RAM), and whether the bank starts at $4000
+// or at $1000.
 static uint8_t hannesBank = 3,hannesRegister;
 static bool hannesFrom4000;
-static const uint8_t *readPage[256];
+// A pointer for each of the 256 pages, so most reads and writes are just an array access. NULL is a
+// page that needs looking at : the port, or the I/O. There is a table for RAM and one for ROM, as
+// BASIC goes between them for every byte it reads.
+static const uint8_t *readPages[2][256];                                            // RAM, and ROM where there is some
+static const uint8_t **readPage = readPages[1];                                     // The one in use
 static uint8_t *writePage[256];
 static uint8_t emptyROM[0x4000];                                                    // An empty slot reads $FF
 
+// Slot 0 is BASIC and the kernal, 1 the function ROMs, and 2 and 3 the cartridge's. Each has 16K at
+// $8000 (low) and 16K at $C000 (high).
 static const uint8_t *lowROM[4],*highROM[4];                                        // The slots' halves
 static const uint8_t *kernalROM;
 MCHCARTRIDGE _mchCartridge;
@@ -68,12 +81,15 @@ static uint8_t portDirection,portData;                                          
 static uint8_t userPort;                                                            // $FD10's 6529
 uint8_t _mchKeyboardLatch;                                                          // $FD30's 6529
 static uint8_t acia[4];                                                             // (A place holder : no serial yet.)
+// The time : the CPU's count of cycles when the line started, the fast clock's then, and the fast
+// clock's when the IRQ line last changed.
 uint64_t _mchLineStart,_mchLineTime,_mchIRQTime;
 
 /**
  * @brief      The RAM the CPU sees at a page : the Hannes bank, or the stock 64K.
  */
 static uint8_t *_RAMPage(int page) {
+    // Below where the bank starts is always the stock RAM, so the stack and zero page stay put.
     if (hannesFitted && hannesBank != 3 && page >= (hannesFrom4000 ? 0x40 : 0x10)) {
         return hannesRAM + hannesBank * 0x10000 + page * 0x100;
     }
@@ -86,15 +102,21 @@ static uint8_t *_RAMPage(int page) {
 static void _Remap(void) {
     for (int page = 0;page < 256;page++) {
         uint8_t *r = _RAMPage(page);
-        readPage[page] = r;writePage[page] = r;
-        if (romSelected && page >= 0x80) {
-            if (page < 0xC0) readPage[page] = lowROM[romLatch & 3] + (page - 0x80) * 0x100;
-            else if (page == 0xFC) readPage[page] = kernalROM + 0x3C00;
-            else readPage[page] = highROM[(romLatch >> 2) & 3] + (page - 0xC0) * 0x100;
+        // Writes always go to RAM, whatever is being read.
+        writePage[page] = r;
+        readPages[0][page] = readPages[1][page] = r;
+        if (page >= 0x80) {
+            // $FC00-$FCFF is always the kernal's, as it has the code that changes the ROMs.
+            if (page < 0xC0) readPages[1][page] = lowROM[romLatch & 3] + (page - 0x80) * 0x100;
+            else if (page == 0xFC) readPages[1][page] = kernalROM + 0x3C00;
+            else readPages[1][page] = highROM[(romLatch >> 2) & 3] + (page - 0xC0) * 0x100;
         }
     }
-    readPage[0x00] = readPage[0xFD] = readPage[0xFE] = readPage[0xFF] = NULL;
+    // These pages need _IORead() and _IOWrite() : the port at 0 and 1, and the I/O. ($FExx is for a
+    // disk drive's, not fitted.)
+    for (int t = 0;t < 2;t++) readPages[t][0x00] = readPages[t][0xFD] = readPages[t][0xFE] = readPages[t][0xFF] = NULL;
     writePage[0x00] = writePage[0xFD] = writePage[0xFE] = writePage[0xFF] = NULL;
+    readPage = readPages[romSelected ? 1 : 0];
 }
 
 /**
@@ -104,6 +126,7 @@ static void _MapCartridge(void) {
     #define ROM(p)  ((p) != NULL ? (p) : emptyROM)
     lowROM[2] = ROM(_mchCartridge.rom[0]);highROM[2] = ROM(_mchCartridge.rom[1]);
     lowROM[3] = ROM(_mchCartridge.rom[2]);highROM[3] = ROM(_mchCartridge.rom[3]);
+    // A Magic Cart has many 16K banks, and the count is a power of 2.
     if (_mchCartridge.banks != NULL) lowROM[2] = _mchCartridge.banks + (cartridgeBank & (_mchCartridge.bankCount - 1)) * 0x4000;
 }
 
@@ -111,7 +134,9 @@ static void _MapCartridge(void) {
  * @brief      Reset : the banking and the I/O. The RAM is as it was.
  */
 void _MCHMemoryReset(void) {
+    // ROM is seen, and slot 0 of it, so the kernal's reset routine is.
     romSelected = true;romLatch = 0;cartridgeBank = 0;
+    // The stock RAM, until a program asks for another bank.
     hannesBank = 3;hannesFrom4000 = true;hannesRegister = 0xFF;
     portDirection = portData = 0;
     userPort = 0xFF;_mchKeyboardLatch = 0xFF;
@@ -132,6 +157,7 @@ void _MCHMemoryPowerOn(const MCHROMS *roms,const MCHCONFIG *config) {
 
     for (int i = 0;i < 0x10000;i++) ram[i] = (i & 0x40) ? 0xFF : 0x00;               // (The RAM's power on pattern.)
     hannesFitted = config->hannes;
+    // It is only taken once, and kept, as the board hasn't much to spare.
     if (hannesFitted && hannesRAM == NULL) {
         hannesRAM = malloc(3 * 0x10000);
         if (hannesRAM == NULL) ERROR("No memory for the 256K");
@@ -144,6 +170,7 @@ void _MCHMemoryPowerOn(const MCHROMS *roms,const MCHCONFIG *config) {
  * @brief      What the TED fetches : RAM (the stock 64K), or the ROM banked in.
  */
 const uint8_t *MCHVideoMemory(uint16_t address,bool rom) {
+    // Below $8000 is always RAM.
     if (rom && address >= 0x8000) {
         if (address < 0xC000) return lowROM[romLatch & 3] + (address & 0x3FFF);
         if ((address & 0xFF00) == 0xFC00) return kernalROM + (address & 0x3FFF);
@@ -173,26 +200,43 @@ static bool _IRQReady(uint64_t cycles) {
  *             are low if the CPU or a drive pulls them low.
  */
 static uint8_t _PortRead(uint16_t address,uint64_t cycles) {
+    // 0 is the port's direction register : 1 is an output.
     if (address == 0) return portDirection;
     int tick = _Tick(cycles);                                                       // (First : it may start a line.)
     uint64_t now = _mchLineTime + tick;
+    // Only the bits that are outputs drive their line.
     uint8_t output = portData & portDirection;
     bool clock,data;
     DRVBusRead(&clock,&data,now);                                                   // (True : a drive pulls it low.)
+    // Start with nothing on the lines, and bits 0-3 high.
     uint8_t input = 0x0F;
+    // Bit 7 is DATA in, bit 6 CLOCK in : each is high if neither end pulls it low.
     if (!(output & 0x01) && !data) input |= 0x80;
     if (!(output & 0x02) && !clock) input |= 0x40;
+    // Bit 4 is the tape's signal.
     if (TAPRead(now)) input |= 0x10;
+    // Inputs are what is on the lines, and outputs what was written. Bit 5 isn't there.
     return ((input & ~portDirection) | output) & 0xDF;
 }
 
+/**
+ * @brief      Write the 7501's port. The serial bus and the tape's motor are told, with the
+ *             time.
+ *
+ * @param[in]  address  0 for the directions, 1 for the data
+ * @param[in]  value    What is written
+ * @param[in]  cycles   The CPU's count
+ */
 static void _PortWrite(uint16_t address,uint8_t value,uint64_t cycles) {
     if (address == 0) portDirection = value & 0xDF;
     else portData = value;
     int tick = _Tick(cycles);                                                       // (First : it may start a line.)
     uint64_t now = _mchLineTime + tick;
     uint8_t output = portData & portDirection;
+    // Bits 2, 1 and 0 are ATN, CLOCK and DATA out. They go through an inverter, so a 1 pulls the
+    // line low.
     DRVBusWrite((output & 0x04) != 0,(output & 0x02) != 0,(output & 0x01) != 0,now);
+    // Bit 3 low turns the motor.
     TAPMotor((portDirection & 0x08) && !(portData & 0x08),now);
 }
 
@@ -208,16 +252,21 @@ static uint8_t _IORead(uint16_t address,uint64_t cycles) {
                 case 0x00:                                                          // ACIA : transmitter empty
                     return (address & 3) == 1 ? 0x10 : acia[address & 3];
                 case 0x10:
+                    // The user port's 6529, unless the Hannes register is there instead.
                     if (hannesFitted && (address & 0x0F) == 6) return hannesRegister;
+                    // The tape's PLAY button is on bit 2, low if it is pressed.
                     return TAPPlayPressed() ? (userPort & ~0x04) : userPort;
                 case 0x30:
                     return _mchKeyboardLatch;
             }
+            // Nothing is there : what is left on the bus is the high byte of the address.
             return address >> 8;
         case 0xFE:
             return address >> 8;
         default:                                                                    // $FFxx
+            // The TED has to be brought up to now first, as its registers change as it goes.
             if (address < 0xFF20) return TEDRead(address & 0x1F,_Tick(cycles));
+            // $FF20-$FFFF is ROM or RAM, as the pages below are.
             if (romSelected) return highROM[(romLatch >> 2) & 3][address & 0x3FFF];
             return _RAMPage(0xFF)[address & 0xFF];
     }
@@ -229,6 +278,7 @@ static uint8_t _IORead(uint16_t address,uint64_t cycles) {
 static void _IOWrite(uint16_t address,uint8_t value,uint64_t cycles) {
     switch (address >> 8) {
         case 0x00:
+            // The rest of page 0 is plain RAM, and only gets here from an absolute address.
             if (address < 2) _PortWrite(address,value,cycles);
             else ram[address] = value;
             break;
@@ -239,6 +289,7 @@ static void _IOWrite(uint16_t address,uint8_t value,uint64_t cycles) {
                     break;
                 case 0x10:
                     if (hannesFitted && (address & 0x0F) == 6) {                     // The Hannes 256K
+                        // Bits 0-1 the bank, bit 7 where it starts. The others read as 1.
                         hannesBank = value & 3;
                         hannesFrom4000 = (value & 0x80) != 0;
                         hannesRegister = value | 0x7C;
@@ -248,9 +299,12 @@ static void _IOWrite(uint16_t address,uint8_t value,uint64_t cycles) {
                     }
                     break;
                 case 0x30:
+                    // What is written here chooses the rows that the TED's keyboard latch reads.
                     _mchKeyboardLatch = value;
                     break;
                 case 0xD0:                                                          // The ROM latch
+                    // It is the address that matters, not what is written : bits 0-1 the low slot,
+                    // and 2-3 the high.
                     romLatch = address & 0x0F;
                     _Remap();
                     break;
@@ -269,9 +323,11 @@ static void _IOWrite(uint16_t address,uint8_t value,uint64_t cycles) {
             if (address < 0xFF20) {
                 TEDWrite(address & 0x1F,value,_Tick(cycles));
             } else if (address == 0xFF3E || address == 0xFF3F) {
+                // Writing anything to $FF3E shows the ROM, and to $FF3F the RAM.
                 romSelected = (address == 0xFF3E);
                 TEDSetROM(romSelected);
-                _Remap();
+                // (Nothing is rebuilt : just the other table.)
+                readPage = readPages[romSelected ? 1 : 0];
             } else {
                 _RAMPage(0xFF)[address & 0xFF] = value;
             }
@@ -279,6 +335,14 @@ static void _IOWrite(uint16_t address,uint8_t value,uint64_t cycles) {
     }
 }
 
+/**
+ * @brief      What the CPU would read, without the read changing anything. For the debugger,
+ *             and the tests.
+ *
+ * @param[in]  address  The address
+ *
+ * @return     What is there. $FF for I/O that can't be looked at.
+ */
 uint8_t MCHPeek(uint16_t address) {
     if (readPage[address >> 8] != NULL) return readPage[address >> 8][address & 0xFF];
     if (address < 0x100) return address == 0 ? portDirection : (address == 1 ? (portData & portDirection) : ram[address]);
@@ -287,6 +351,13 @@ uint8_t MCHPeek(uint16_t address) {
     return 0xFF;
 }
 
+/**
+ * @brief      Put a byte in the RAM the CPU sees, even if ROM is in front of it or it is the
+ *             I/O's.
+ *
+ * @param[in]  address  The address
+ * @param[in]  value    The byte
+ */
 void MCHPoke(uint16_t address,uint8_t value) {
     _RAMPage(address >> 8)[address & 0xFF] = value;
 }
@@ -308,6 +379,7 @@ void MCHBanking(bool *rom,int *low,int *high) {
  * @return     true if it has been done : go on at $E1E7 with C clear, and N and Z from A.
  */
 static bool _SerialTrap(uint16_t address,uint8_t *a) {
+    // It must be the kernal's ROM at $E100, or this SEI is someone else's.
     if (readPage[0xE1] != kernalROM + 0x2100) return false;                         // (Not the kernal's ROM.)
     uint8_t status = 0;
     bool done = false;
@@ -327,6 +399,7 @@ static bool _SerialTrap(uint16_t address,uint8_t *a) {
             if (done) ram[0xA8] = *a;
             break;
     }
+    // The kernal collects what went wrong in ST.
     if (done) ram[0x90] |= status;
     return done;
 }
@@ -334,14 +407,15 @@ static bool _SerialTrap(uint16_t address,uint8_t *a) {
 //
 //      The CPU, with memory reached through the tables.
 //
-#define CPU_READ(a)         (readPage[(a) >> 8] != NULL ? readPage[(a) >> 8][(a) & 0xFF] : _IORead(a,CPU_CYCLES))
-#define CPU_WRITE(a,d)      { uint8_t *_w = writePage[(a) >> 8];if (_w != NULL) _w[(a) & 0xFF] = (d); else _IOWrite(a,d,CPU_CYCLES); }
+#define CPU_LOCALS          const uint8_t **pages = readPage;
+#define CPU_READ(a)         (pages[(a) >> 8] != NULL ? pages[(a) >> 8][(a) & 0xFF] : _IORead(a,CPU_CYCLES))
+#define CPU_WRITE(a,d)      { uint8_t *_w = writePage[(a) >> 8];if (_w != NULL) _w[(a) & 0xFF] = (d); else { _IOWrite(a,d,CPU_CYCLES);pages = readPage; } }
 #define CPU_READ_ZP(a)      ((a) < 2 ? _PortRead(a,CPU_CYCLES) : ram[a])
 #define CPU_WRITE_ZP(a,d)   { if ((a) < 2) _PortWrite(a,d,CPU_CYCLES); else ram[a] = (d); }
 #define CPU_READ_STACK(a)   (ram[a])
 #define CPU_WRITE_STACK(a,d) { ram[a] = (d); }
 #define CPU_WRITE_RMW(a,o,d) { uint8_t *_w = writePage[(a) >> 8];if (_w != NULL) _w[(a) & 0xFF] = (d);   \
-                              else if ((a) >= 0x100) { _IOWrite(a,o,CPU_CYCLES);_IOWrite(a,d,CPU_CYCLES); } else CPU_WRITE_ZP(a,d) }
+                              else if ((a) >= 0x100) { _IOWrite(a,o,CPU_CYCLES);_IOWrite(a,d,CPU_CYCLES);pages = readPage; } else CPU_WRITE_ZP(a,d) }
 #define CPU_IRQ_READY()     (_IRQReady(CPU_CYCLES))
 #define CPU_SEI(address)    { if ((address) >= 0xE16A && (address) <= 0xE252 && _SerialTrap(address,&a)) { \
                                   pc = 0xE1E7;flagC = 0;flagN = flagZ = a; } }

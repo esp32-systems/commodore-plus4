@@ -38,6 +38,9 @@
 //          CPU_IRQ_READY()                 Asked when an interrupt could be taken : false
 //                                          if the line was pulled too late for this one.
 //
+//          CPU_LOCALS                      Declarations at the start of each function that
+//                                          uses the macros, for what they keep in locals.
+//
 //      The macros mustn't use the registers in cpu : while CPUExecute() runs they are in
 //      locals. They may call CPUSetIRQ() and CPUStopExecution(), and use CPU_CYCLES, the
 //      cycle count (cpu.cycles) as it will be at the end of the instruction running.
@@ -62,6 +65,7 @@
 #ifndef CPU_WRITE
 #error "Define CPU_WRITE(address,data) before including cpu7501_execute.h"
 #endif
+// Those that weren't given are made from CPU_READ and CPU_WRITE.
 #ifndef CPU_FETCH
 #define CPU_FETCH(address)                  CPU_READ(address)
 #endif
@@ -83,6 +87,7 @@
 #ifndef CPU_CLV
 #define CPU_CLV(address)                    {}
 #endif
+// (Without it, an interrupt is always seen at once.)
 #ifndef CPU_IRQ_READY
 #define CPU_IRQ_READY()                     (true)
 #endif
@@ -90,11 +95,17 @@
 #define CPU_SEI(address)                    {}
 #endif
 
+#ifndef CPU_LOCALS
+#define CPU_LOCALS
+#endif
+
+// _cpuLeft counts down, and what has been run is the difference.
 static int _cpuLeft;                                                                // Cycles still to run in this call.
 static int _cpuAsked;                                                               // Cycles asked for in this call.
 
 #define CPU_CYCLES      (cpu.cycles + (uint64_t)(int64_t)(_cpuAsked - _cpuLeft))
 
+// ADC, SBC and ARR are functions, but compiled in place.
 #define _CPU_INLINE     static inline __attribute__((always_inline))
 
 /**
@@ -102,19 +113,24 @@ static int _cpuAsked;                                                           
  *             sum's, and N and V are from the sum before the high digit is corrected.
  */
 _CPU_INLINE void _Adc7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,uint8_t *c,uint8_t d) {
+    // The sum, and in binary that is nearly all there is to do.
     unsigned sum = *a + m + *c;
     if (!d) {
+        // V : both numbers had the same sign, and the answer has the other.
         *v = ((~(*a ^ m) & (*a ^ sum)) >> 7) & 1;
         *c = sum > 0xFF;
         *a = (uint8_t)sum;*n = *z = *a;
         return;
     }
     *z = (uint8_t)sum;
+    // Decimal : the low digit, corrected if it's over 9,
     unsigned lo = (*a & 0x0F) + (m & 0x0F) + *c;
     if (lo > 9) lo += 6;
+    // then the high one with its carry.
     unsigned t = (lo > 0x0F ? 0x10 : 0) + (lo & 0x0F) + (*a & 0xF0) + (m & 0xF0);
     *n = (uint8_t)t;
     *v = ((~(*a ^ m) & (*a ^ t)) >> 7) & 1;
+    // And that corrected, after N and V have been set from it.
     if ((t & 0x1F0) > 0x90) t += 0x60;
     *c = (t & 0xFF0) > 0xF0;
     *a = (uint8_t)t;
@@ -125,6 +141,7 @@ _CPU_INLINE void _Adc7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,
  *             result is corrected as the NMOS 6502 does.
  */
 _CPU_INLINE void _Sbc7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,uint8_t *c,uint8_t d) {
+    // C is the other way up : clear is a borrow.
     unsigned borrow = 1 - *c;
     unsigned diff = (unsigned)(*a - m - borrow);
     *v = (((*a ^ m) & (*a ^ diff)) >> 7) & 1;
@@ -134,6 +151,7 @@ _CPU_INLINE void _Sbc7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,
         *a = (uint8_t)diff;
         return;
     }
+    // Decimal : each digit by itself, less 6 if it borrowed.
     unsigned lo = (unsigned)((*a & 0x0F) - (m & 0x0F) - borrow);
     unsigned t;
     if (lo & 0x10) t = ((lo - 6) & 0x0F) | ((*a & 0xF0) - (m & 0xF0) - 0x10);
@@ -148,8 +166,10 @@ _CPU_INLINE void _Sbc7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,
  */
 _CPU_INLINE void _Arr7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,uint8_t *c,uint8_t d) {
     uint8_t t = *a & m;
+    // C goes in at the top, as ROR does.
     uint8_t r = (t >> 1) | (*c << 7);
     *n = *z = r;
+    // C and V come from bits 6 and 5 of the answer, which is like nothing else.
     if (!d) {
         *c = (r >> 6) & 1;
         *v = ((r >> 6) ^ (r >> 5)) & 1;
@@ -157,6 +177,7 @@ _CPU_INLINE void _Arr7501(uint8_t m,uint8_t *a,uint8_t *n,uint8_t *z,uint8_t *v,
         return;
     }
     *v = ((t ^ r) >> 6) & 1;
+    // Decimal : each digit is corrected if it was 5 or more.
     if ((t & 0x0F) + (t & 0x01) > 5) r = (r & 0xF0) | ((r + 6) & 0x0F);
     *c = ((t + (t & 0x10)) & 0x1F0) > 0x50;
     if (*c) r += 0x60;
@@ -184,6 +205,7 @@ void CPUStopExecution(void) {
  *             from the vector at $FFFC.
  */
 void CPUReset(void) {
+    CPU_LOCALS
     cpu.s = 0xFD;
     cpu.p = CPU_FLAG_I | CPU_FLAG_U;
     cpu.irqMask = 1;
@@ -206,6 +228,7 @@ int CPUExecute(int cycles) {
         return cycles;
     }
     _cpuAsked = _cpuLeft = cycles;
+    CPU_LOCALS
 
     uint16_t pc = cpu.pc;                                                           // The registers, in locals.
     uint8_t a = cpu.a,x = cpu.x,y = cpu.y,s = cpu.s;
@@ -220,24 +243,34 @@ int CPUExecute(int cycles) {
                                     (flagI << 2) | ((flagZ == 0) << 1) | flagC)
     #define _SETP(v)        { uint8_t _p = (v);flagN = _p;flagV = (_p >> 6) & 1;flagD = (_p >> 3) & 1; \
                                     flagI = (_p >> 2) & 1;flagZ = (_p & 2) ? 0 : 1;flagC = _p & 1; }
+    // N is bit 7 of flagN, and Z is set if flagZ is 0 : so one store does both, and neither is
+    // worked out until it is asked for.
     #define _NZ(v)          flagN = flagZ = (v)
+    // The stack is page 1, and goes down. s is 8 bits, so it goes round.
     #define _PUSH(v)        { CPU_WRITE_STACK(0x100 | s,(v));s--; }
     #define _PULL(v)        { s++;v = CPU_READ_STACK(0x100 | s); }
     #define _CROSSED(b,e)   if (((b) ^ (e)) & 0xFF00) _cpuLeft--;                   // A page crossed : a cycle more.
     //
     //      Addressing : each sets ea (or m, for immediate).
     //
+    // The byte after the opcode is the operand.
     #define _IMM()          { m = CPU_FETCH(pc);pc++; }
+    // Zero page, whose address is a byte. The index is added in 8 bits, so it stays in page 0.
     #define _ZP()           { ea = CPU_FETCH(pc);pc++; }
     #define _ZPX()          { ea = (uint8_t)(CPU_FETCH(pc) + x);pc++; }
     #define _ZPY()          { ea = (uint8_t)(CPU_FETCH(pc) + y);pc++; }
+    // A two byte address, low byte first.
     #define _ABS()          { ea = CPU_FETCH(pc);pc++;ea |= CPU_FETCH(pc) << 8;pc++; }
     #define _ABSX()         { _ABS();ea = (uint16_t)(ea + x); }
     #define _ABSY()         { _ABS();ea = (uint16_t)(ea + y); }
+    // As above, for instructions that only read : those take a cycle more if the index goes into
+    // another page. The others always take it, so it is in their count.
     #define _ABSX_R()       { _ABS();uint16_t _e = (uint16_t)(ea + x);_CROSSED(ea,_e);ea = _e; }
     #define _ABSY_R()       { _ABS();uint16_t _e = (uint16_t)(ea + y);_CROSSED(ea,_e);ea = _e; }
+    // (zp,X) : X is added to find the pointer.
     #define _IZX()          { uint8_t _z = CPU_FETCH(pc) + x;pc++; \
                               ea = CPU_READ_ZP(_z) | (CPU_READ_ZP((uint8_t)(_z + 1)) << 8); }
+    // (zp),Y : the pointer is found, then Y is added to what it points to.
     #define _IZYBASE()      { uint8_t _z = CPU_FETCH(pc);pc++; \
                               ea = CPU_READ_ZP(_z) | (CPU_READ_ZP((uint8_t)(_z + 1)) << 8); }
     #define _IZY()          { _IZYBASE();ea = (uint16_t)(ea + y); }
@@ -249,10 +282,13 @@ int CPUExecute(int cycles) {
     #define _AND            { a &= m;_NZ(a); }
     #define _EOR            { a ^= m;_NZ(a); }
     #define _LDA            { a = m;_NZ(a); }
+    // CMP, CPX and CPY : C is set if there was no borrow.
     #define _CMPR(r)        { flagC = (r) >= m;_NZ((uint8_t)((r) - m)); }
     #define _CMP            _CMPR(a)
+    // These have decimal mode, so are functions.
     #define _ADC            { _Adc7501(m,&a,&flagN,&flagZ,&flagV,&flagC,flagD); }
     #define _SBC            { _Sbc7501(m,&a,&flagN,&flagZ,&flagV,&flagC,flagD); }
+    // The shifts work on m, and the bit that falls off goes to C.
     #define _ASL            { flagC = m >> 7;m <<= 1;_NZ(m); }
     #define _LSR            { flagC = m & 1;m >>= 1;_NZ(m); }
     #define _ROL            { uint8_t _r = (m << 1) | flagC;flagC = m >> 7;m = _r;_NZ(m); }
@@ -264,25 +300,30 @@ int CPUExecute(int cycles) {
     //
     #define _RD()           m = CPU_READ(ea)
     #define _RDZ()          m = CPU_READ_ZP(ea)
+    // A 7501 writes the old value back before the new one, and the TED's registers see both.
     #define _RMW(op)        { uint8_t _old = CPU_READ(ea);m = _old;op;CPU_WRITE_RMW(ea,_old,m); }
     #define _RMWZ(op)       { m = CPU_READ_ZP(ea);op;CPU_WRITE_ZP(ea,m); }
     //
     //      The groups of opcodes that share addressing modes.
     //
+    // ORA, AND and the rest have the same eight addressing modes, in the same order.
     #define _ALU(b,op)                                                                                  \
         case b+0x01:    _IZX();_RD();op;break;          case b+0x05:    _ZP();_RDZ();op;break;          \
         case b+0x09:    _IMM();op;break;                case b+0x0D:    _ABS();_RD();op;break;          \
         case b+0x11:    _IZY_R();_RD();op;break;        case b+0x15:    _ZPX();_RDZ();op;break;         \
         case b+0x19:    _ABSY_R();_RD();op;break;       case b+0x1D:    _ABSX_R();_RD();op;break;
+    // ASL, ROL, LSR and ROR : zero page, A, absolute, and those with X.
     #define _SHIFT(b,op)                                                                                \
         case b+0x06:    _ZP();_RMWZ(op);break;          case b+0x0A:    m = a;op;a = m;break;           \
         case b+0x0E:    _ABS();_RMW(op);break;          case b+0x16:    _ZPX();_RMWZ(op);break;         \
         case b+0x1E:    _ABSX();_RMW(op);break;
+    // The undocumented ones that do a shift (or INC, DEC) and then an ALU operation on the result.
     #define _COMBO(b,op1,op2)                                                                           \
         case b+0x03:    _IZX();_RMW(op1);op2;break;     case b+0x07:    _ZP();_RMWZ(op1);op2;break;     \
         case b+0x0F:    _ABS();_RMW(op1);op2;break;     case b+0x13:    _IZY();_RMW(op1);op2;break;     \
         case b+0x17:    _ZPX();_RMWZ(op1);op2;break;    case b+0x1B:    _ABSY();_RMW(op1);op2;break;    \
         case b+0x1F:    _ABSX();_RMW(op1);op2;break;
+    // Taken is a cycle more, and one more again if it goes to another page.
     #define _BRANCH(cond)   { int8_t _d = (int8_t)CPU_FETCH(pc);pc++;                                   \
                               if (cond) { uint16_t _t = (uint16_t)(pc + _d);_cpuLeft--;_CROSSED(pc,_t);pc = _t; } }
     //
@@ -296,14 +337,18 @@ int CPUExecute(int cycles) {
 
     while (_cpuLeft > 0) {
         if (cpu.irq && !pollI && CPU_IRQ_READY()) {                                                    // An interrupt.
+            // An IRQ pushes where it was and the flags, with B clear to tell it from BRK.
             _PUSH(pc >> 8);_PUSH(pc & 0xFF);_PUSH(_P() & ~CPU_FLAG_B);
+            // No more until this one is done.
             flagI = pollI = 1;
+            // The vector, which can be in ROM or RAM.
             pc = CPU_READ(0xFFFE) | (CPU_READ(0xFFFF) << 8);
             _cpuLeft -= 7;
             continue;
         }
         pollI = flagI;                                                              // (CLI, SEI, PLP : the next check sees
         uint8_t opcode = CPU_FETCH(pc);pc++;                                        // I as it was before them.)
+        // The time is taken first, so a read or write in the instruction is at its end.
         _cpuLeft -= cpu7501Cycles[opcode];
 
         switch (opcode) {
@@ -492,9 +537,11 @@ int CPUExecute(int cycles) {
         }
     }
 
+    // Put the registers back where they can be seen.
     cpu.pc = pc;cpu.a = a;cpu.x = x;cpu.y = y;cpu.s = s;
     cpu.p = _P();
     cpu.irqMask = pollI;
+    // How far it went : past what was asked by the end of the last instruction.
     int run = _cpuAsked - _cpuLeft;
     cpu.cycles += run;
     return run;

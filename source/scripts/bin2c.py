@@ -23,6 +23,7 @@ for item in sys.argv[2:]:
     data = open(path,"rb").read()
     lines.append("// {0} ({1} bytes)".format(os.path.basename(path),len(data)))
     lines.append("const uint8_t {0}[] = {{".format(name))
+    # 24 bytes to a line.
     for i in range(0,len(data),24):
         lines.append("    " + ",".join(str(b) for b in data[i:i+24]) + ",")
     lines.append("};")

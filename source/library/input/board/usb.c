@@ -53,6 +53,7 @@ void INPInitialise(void) {
     started = true;
     startTime = lastChange = SYSClock();
 
+    // Hold the hub in reset for a moment, then give it time to start.
     gpio_config_t io = { .pin_bit_mask = 1ULL << HUB_RESET_GPIO,.mode = GPIO_MODE_OUTPUT };
     gpio_config(&io);
     gpio_set_level(HUB_RESET_GPIO,0);
@@ -60,6 +61,7 @@ void INPInitialise(void) {
     gpio_set_level(HUB_RESET_GPIO,1);
     vTaskDelay(pdMS_TO_TICKS(200));
 
+    // The port's own electronics, as a host.
     usb_phy_handle_t phy;
     usb_phy_config_t phyConfig = {
         .controller = USB_PHY_CTRL_OTG,.target = USB_PHY_TARGET_UTMI,
@@ -80,11 +82,21 @@ bool INPDevicesSettled(void) {
     return now - startTime >= SETTLE_LEAST && now - lastChange >= SETTLE_QUIET;
 }
 
+/**
+ * @brief      TinyUSB has found a device, of any kind.
+ *
+ * @param[in]  address  Its number on the bus
+ */
 void tuh_mount_cb(uint8_t address) {
     LOG("USB device %d plugged in",address);
     lastChange = SYSClock();
 }
 
+/**
+ * @brief      A device has gone.
+ *
+ * @param[in]  address  Its number on the bus
+ */
 void tuh_umount_cb(uint8_t address) {
     LOG("USB device %d unplugged",address);
     lastChange = SYSClock();

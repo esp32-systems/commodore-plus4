@@ -22,6 +22,7 @@
 
 #define STICK_DEAD_ZONE     (16000)                                                 // Of 32767
 
+// SDL's side of each gamepad number.
 static struct {
     SDL_Gamepad *gamepad;
     SDL_JoystickID id;
@@ -37,6 +38,11 @@ void INPInitialise(void) {
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
 }
 
+/**
+ * @brief      Have the devices plugged in at the start been found ?
+ *
+ * @return     true : SDL finds them by itself
+ */
 bool INPDevicesSettled(void) {
     return true;
 }
@@ -55,6 +61,7 @@ static int _Pad(SDL_JoystickID id) {
 static void _Read(int n) {
     SDL_Gamepad *g = pads[n].gamepad;
     INPGAMEPAD *pad = _INPGamepadState(n);
+    // The stick first, then the D-pad, which wins if it is pressed.
     int x = SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFTX),y = SDL_GetGamepadAxis(g,SDL_GAMEPAD_AXIS_LEFTY);
     pad->dx = (x < -STICK_DEAD_ZONE) ? -1 : (x > STICK_DEAD_ZONE) ? 1 : 0;
     pad->dy = (y < -STICK_DEAD_ZONE) ? -1 : (y > STICK_DEAD_ZONE) ? 1 : 0;
@@ -75,12 +82,14 @@ void _PCInputEvent(SDL_Event *event) {
     switch (event->type) {
         case SDL_EVENT_KEY_DOWN:
         case SDL_EVENT_KEY_UP:
+            // (The numbers past 255 are SDL's own, not USB's.)
             if (event->key.scancode < 256) _INPKeyChange(event->key.scancode,event->type == SDL_EVENT_KEY_DOWN);
             break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:                                           // Keys let go elsewhere aren't seen.
             for (int k = 1;k < 256;k++) _INPKeyChange(k,false);
             break;
         case SDL_EVENT_GAMEPAD_ADDED: {
+            // Give it a number, if there is one left.
             int n = _INPGamepadAttach();
             if (n >= 0) {
                 pads[n].gamepad = SDL_OpenGamepad(event->gdevice.which);

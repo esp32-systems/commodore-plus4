@@ -12,7 +12,9 @@
 #include "platform.h"
 #include "input_private.h"
 
+// Each one's state, written by the board or PC side and read by the application.
 static INPGAMEPAD pads[INP_MAX_GAMEPADS];
+// What INPGamepad() gives for one that doesn't exist.
 static const INPGAMEPAD none = { 0 };
 
 /**

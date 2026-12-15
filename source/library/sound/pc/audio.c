@@ -15,6 +15,7 @@
 #define SAMPLE_RATE     (48000)                                                     // As the board
 #define BLOCK           (512)
 
+// SDL calls from a thread of its own.
 static volatile SNDSOURCE source = NULL;
 static SDL_AudioStream *stream = NULL;
 
@@ -23,9 +24,12 @@ static SDL_AudioStream *stream = NULL;
  */
 static void SDLCALL _More(void *user,SDL_AudioStream *s,int wanted,int total) {
     int16_t block[BLOCK * 2];
+    // A frame is a sample for each side, two bytes each.
     int frames = wanted / (2 * sizeof(int16_t));
+    // A block at a time, until it has what it asked for.
     while (frames > 0) {
         int count = (frames < BLOCK) ? frames : BLOCK;
+        // (Copied, as it may change between the test and the call.)
         SNDSOURCE f = source;
         if (f != NULL) f(block,count); else memset(block,0,count * 2 * sizeof(int16_t));
         SDL_PutAudioStreamData(s,block,count * 2 * sizeof(int16_t));
@@ -51,17 +55,33 @@ void SNDInitialise(void) {
         printf("No sound : %s\n",SDL_GetError());                                   // Carry on without it.
         return;
     }
+    // SDL opens it paused.
     SDL_ResumeAudioStreamDevice(stream);
 }
 
+/**
+ * @brief      Set where the samples come from.
+ *
+ * @param[in]  s  Called from SDL's thread for each block ; NULL for silence
+ */
 void SNDSetSource(SNDSOURCE s) {
     source = s;
 }
 
+/**
+ * @brief      How fast the samples are played.
+ *
+ * @return     Samples a second
+ */
 int SNDSampleRate(void) {
     return SAMPLE_RATE;
 }
 
+/**
+ * @brief      Set the volume.
+ *
+ * @param[in]  volume  0 to 100. Anything outside is made the nearest.
+ */
 void SNDSetVolume(int volume) {
     if (stream != NULL) SDL_SetAudioStreamGain(stream,(volume < 0 ? 0 : volume > 100 ? 100 : volume) / 100.0f);
 }

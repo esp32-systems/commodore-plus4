@@ -40,3 +40,8 @@ idf_component_register(
 
 target_compile_definitions(${COMPONENT_LIB} PUBLIC PLATFORM_BOARD)
 target_compile_options(${COMPONENT_LIB} PRIVATE -Wall -Wno-unused-function)
+#
+#       ESP-IDF turns jump tables off. The CPU's switch on its opcodes needs one : without it
+#       each is found by a dozen compares and branches.
+#
+set_source_files_properties(${LIBRARY_DIR}/c264/src/c264_memory.c PROPERTIES COMPILE_OPTIONS -fjump-tables)

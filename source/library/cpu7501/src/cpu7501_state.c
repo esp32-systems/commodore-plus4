@@ -11,6 +11,7 @@
 
 #include "cpu7501.h"
 
+// The one CPU there is. The core keeps the registers here while it isn't running.
 CPU7501 cpu;
 
 //
