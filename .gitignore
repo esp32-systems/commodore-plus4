@@ -14,10 +14,6 @@ source/environment/board/sdkconfig.*
 #
 source/storage/
 #
-#       Test software from Plus/4 World (software/README.md) : not ours to keep in git.
-#
-software/
-#
 #       Python, editors and operating systems.
 #
 __pycache__/
