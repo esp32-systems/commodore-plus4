@@ -1,0 +1,33 @@
+#
+#       ESP-IDF settings for every application on the ESP32-P4-PC.
+#
+#       The P4 on the board is before revision 3. 32MB of PSRAM, hex mode at 200MHz, which
+#       malloc() can use.
+#
+CONFIG_ESP32P4_SELECTS_REV_LESS_V3=y
+CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_HEX=y
+CONFIG_SPIRAM_SPEED_200M=y
+CONFIG_SPIRAM_USE_MALLOC=y
+#
+#       The emulator is CPU bound : optimise for speed.
+#
+CONFIG_COMPILER_OPTIMIZATION_PERF=y
+#
+#       A 1ms tick. The application runs in the main task, which has a large stack, and
+#       never lets the idle tasks run, so the watchdog doesn't watch them.
+#
+CONFIG_FREERTOS_HZ=1000
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=16384
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU1=n
+#
+#       The console (the log) is the USB-C port, through the USB Serial/JTAG unit.
+#
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+#
+#       The SD card : long file names, kept on the heap.
+#
+CONFIG_FATFS_LFN_HEAP=y
+CONFIG_FATFS_MAX_LFN=255

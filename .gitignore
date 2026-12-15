@@ -1,0 +1,29 @@
+#
+#       Made by building, never kept : the PC executables and downloads (build/), each
+#       application's build, and what the ESP-IDF build makes in the board project.
+#
+build/
+source/apps/*/build/
+source/environment/board/.pio/
+source/environment/board/managed_components/
+source/environment/board/dependencies.lock
+source/environment/board/sdkconfig.*
+!source/environment/board/sdkconfig.defaults
+#
+#       The PC's stand in for the SD card, for "make run".
+#
+source/storage/
+#
+#       Test software from Plus/4 World (software/README.md) : not ours to keep in git.
+#
+software/
+#
+#       Python, editors and operating systems.
+#
+__pycache__/
+*.pyc
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
