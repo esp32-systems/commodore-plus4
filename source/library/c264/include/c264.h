@@ -38,6 +38,7 @@ void MCHStep(void);                                                             
 void MCHSetBreakpoint(int n,int address);                                           // Breakpoint 0 or 1 ; -1 for none
 uint8_t MCHPeek(uint16_t address);                                                  // What the CPU sees, without side effects
 void MCHPoke(uint16_t address,uint8_t value);                                       // RAM
+void MCHWrite(uint16_t address,uint8_t value);                                      // As the CPU would : I/O too
 void MCHSetTurbo(int times);                                                        // The CPU's speed : 1 its own, or more
 int MCHTurbo(void);                                                                 // What it is now (1 for a tape)
 int MCHFrameRate100(void);                                                          // Frames a second, x 100

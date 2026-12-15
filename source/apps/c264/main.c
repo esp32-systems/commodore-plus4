@@ -26,6 +26,8 @@
 #include "cpu7501.h"
 #include "settings.h"
 #include "menu.h"
+#include "debugger.h"
+#include "control.h"
 #include "roms.h"
 
 #define TURBO_FRAMES    (5)                                                         // Frames between looks at the speed
@@ -36,7 +38,7 @@
 
 static int pal = -1,hannes = -1;                                                    // -1 : not given, so as C264.CFG says
 static int speed = -1;                                                              // SPEED_xxx ; -1 as that
-static bool fast = false,dump = false,keepSettings = true;
+static bool fast = false,dump = false,keepSettings = true,debug = false;
 static int frames = 0;                                                              // -frames : 0 runs for ever
 static const char *screenshot = NULL;                                               // -screenshot's file
 static const char *ramName = NULL;                                                  // -ram's file
@@ -70,13 +72,15 @@ static const struct { const char *name,*value,*help; } options[] = {
     { "-turbo",NULL,"the CPU as fast as there is time for, the rest at its real speed\n"
                          "                      (with -fast, 8 times)" },
     { "-noturbo",NULL,"the CPU at its real speed" },
+    { "-debug",NULL,"start stopped, in the debugger (F10)" },
+    { "-break","<address>","stop in the debugger when the CPU gets there (hex)" },
     { "-dump",NULL,"when it stops, print the screen's text" },
     { "-type","<text>","type, into the keyboard buffer once BASIC is ready (\\n is RETURN)" },
     { "-keys","<text>","type through the keyboard matrix (\\n is RETURN, \\1-\\3 f1-f3)" },
     { "-pctype","<text>","press PC keys through the key mapping (US layout ; \\n is Enter ;\n"
                          "                      {KP0}-{KP9} {KP+} {KP-} {KP*} {KP/} {KP.} {KP=} {KPENTER}\n"
-                         "                      {F1}-{F4} {F11} {F12} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {ESC}\n"
-                         "                      {BACKSPACE} {GRAVE})" },
+                         "                      {F1}-{F12} {TAB} {UP} {DOWN} {LEFT} {RIGHT} {HOME} {ESC}\n"
+                         "                      {BACKSPACE} {GRAVE} ; {+KEY} with shift)" },
     { "-joy","<p>:<bits>[@f]","hold joystick p (1 or 2) from frame f : bits 1 up 2 down\n"
                          "                      4 left 8 right 16 fire" },
     { "-screenshot","<file>","when it stops, write the display as a .ppm" },
@@ -195,6 +199,13 @@ static bool _Options(void) {
         else if (strcmp(a,"-turbo") == 0) speed = SPEED_TURBO;
         else if (strcmp(a,"-noturbo") == 0) speed = SPEED_NORMAL;
         else if (strcmp(a,"-dump") == 0) dump = true;
+        else if (strcmp(a,"-debug") == 0) debug = true;
+        else if (strcmp(a,"-break") == 0) {
+            char *end;
+            long address = strtol(v,&end,16);
+            if (*v == '\0' || *end != '\0' || address < 0 || address > 0xFFFF) return _OptionError("-break needs a hex address, not '%s'",v);
+            DBGSetBreakpoint(address);
+        }
         else if (strcmp(a,"-frames") == 0) {
             if (!_Number(v,&frames) || frames < 1) return _OptionError("-frames needs a number of frames, not '%s'",v);
         }
@@ -276,10 +287,8 @@ static int _PCKey(const char **text) {
     static const struct { const char *name;uint8_t key; } names[] = {
         { "KP+",KEY_KP_PLUS },{ "KP-",KEY_KP_MINUS },{ "KP*",KEY_KP_ASTERISK },{ "KP/",KEY_KP_SLASH },
         { "KP.",KEY_KP_DOT },{ "KP=",0x67 },{ "KPENTER",KEY_KP_ENTER },{ "KP0",KEY_KP_0 },
-        { "F1",KEY_F1 },{ "F2",KEY_F1 + 1 },{ "F3",KEY_F1 + 2 },{ "F4",KEY_F1 + 3 },
-        { "F11",KEY_F1 + 10 },{ "F12",KEY_F12 },
         { "UP",KEY_UP },{ "DOWN",KEY_DOWN },{ "LEFT",KEY_LEFT },{ "RIGHT",KEY_RIGHT },
-        { "HOME",KEY_HOME },{ "ESC",KEY_ESCAPE },{ "BACKSPACE",KEY_BACKSPACE },{ "GRAVE",KEY_GRAVE },
+        { "HOME",KEY_HOME },{ "TAB",KEY_TAB },{ "ESC",KEY_ESCAPE },{ "BACKSPACE",KEY_BACKSPACE },{ "GRAVE",KEY_GRAVE },
     };
     // Each character, and in the same place the key it is on.
     static const char plain[] = "1234567890-=[]\\;',./`";
@@ -296,9 +305,17 @@ static int _PCKey(const char **text) {
         const char *name = *text;
         *text = end + 1;
         // {KP1} to {KP9} are next to each other.
+        // {+KEY} is with shift, and F1 to F12 are next to each other too.
+        int shift = 0;
+        if (length > 1 && name[0] == '+') { shift = 0x100;name++;length--; }
+        if (name[0] == 'F' && atoi(name + 1) >= 1 && atoi(name + 1) <= 12) return (KEY_F1 + atoi(name + 1) - 1) | shift;
+        if (length == 1) {
+            int plainCode = _PCKey(&name);
+            return plainCode | (plainCode != 0 ? shift : 0);
+        }
         if (length == 3 && name[0] == 'K' && name[1] == 'P' && name[2] >= '1' && name[2] <= '9') return KEY_KP_1 + name[2] - '1';
         for (unsigned i = 0;i < sizeof(names) / sizeof(names[0]);i++) {
-            if ((int)strlen(names[i].name) == length && strncmp(names[i].name,name,length) == 0) return names[i].key;
+            if ((int)strlen(names[i].name) == length && strncmp(names[i].name,name,length) == 0) return names[i].key | shift;
         }
         return 0;
     }
@@ -355,6 +372,7 @@ static void _Dump(void) {
         LOG("|%s",line);
     }
     for (int row = 0;MNULine(row) != NULL;row++) LOG("#%s",MNULine(row));
+    for (int row = 0;DBGLine(row) != NULL;row++) LOG("#%s",DBGLine(row));
 }
 
 /**
@@ -499,13 +517,14 @@ int AppMain(void) {
     } else {
         SNDSetSource(TEDSoundSource);
     }
+    if (debug) DBGStop("power on");
     LOG("C264 on %s : %s%s",SYSPlatform(),pal ? "PAL" : "NTSC",hannes ? ", Hannes 256K" : "");
 
     // next is when the next frame is due.
     uint64_t next = SYSMicroseconds();
     int count = 0;
     uint64_t busy = 0;
-    bool menu = false;
+    bool still = false;                                                             // The machine isn't running
     while (SYSRunning() && (frames == 0 || count < frames)) {
         // The tests' typing and joystick.
         _Keys(count);
@@ -513,21 +532,24 @@ int AppMain(void) {
         if (joyPort != 0 && count == joyFrame) MCHSetJoystick(joyPort,joyBits);
         uint64_t frameTime = 100000000ull / MCHFrameRate100();                      // Microseconds (the menu can change it)
         uint64_t start = SYSMicroseconds();
-        if (MNUUpdate() != menu) {                                                  // Opened or closed
-            // (The sound's source is taken away while the menu is open, or it would hold the last
+        // The menu and the debugger can't both be open : whichever is has the keys.
+        bool hold = (!DBGStopped() && MNUUpdate()) || DBGUpdate();
+        if (hold != still) {
+            // (The sound's source is taken away while the machine is still, or it would hold the last
             // note.)
-            menu = !menu;
-            if (wav == NULL) SNDSetSource(menu ? NULL : TEDSoundSource);
+            still = hold;
+            if (wav == NULL) SNDSetSource(still ? NULL : TEDSoundSource);
         }
-        // The machine only runs while the menu is closed.
-        if (!menu) {
-            MCHFrame();
-            if (wav != NULL) _WavFrame();
+        // It only runs while they are closed.
+        if (!still) {
+            if (!MCHFrame()) DBGStop("breakpoint");
+            else if (wav != NULL) _WavFrame();
         }
+        CTLUpdate();
         // The time it took is for the log, and to set the turbo CPU's speed.
         int took = (int)(SYSMicroseconds() - start);
         busy += took;
-        if (!menu) _Turbo(took,(int)frameTime);
+        if (!still) _Turbo(took,(int)frameTime);
         count++;
         if (count % 300 == 0) {                                                     // How long a frame takes
             static uint64_t cycles = 0;                                             // and how fast the CPU was
@@ -537,11 +559,11 @@ int AppMain(void) {
         }
         SYSUpdate();
         // Wait for the frame's time to be up, unless it is to go as fast as it can.
-        if (!fast && (menu || (MNUSpeed() != SPEED_UNLIMITED && !_FlatOut()))) {
+        if (!fast && (still || (MNUSpeed() != SPEED_UNLIMITED && !_FlatOut()))) {
             next += frameTime;
             uint64_t now = SYSMicroseconds();
             if (now + 100000 < next || now > next + 100000) next = now;             // (Far out : start again.)
-            while (SYSMicroseconds() < next) SYSUpdate();
+            while (SYSMicroseconds() < next) { SYSUpdate();CTLUpdate(); }
         }
     }
     // -ram, -wav, -dump and -screenshot, now that it has stopped.

@@ -141,12 +141,6 @@ static void _QueueSector(void) {
  *
  * @param[in]  drive    0-3
  * @param[in]  address  Where it starts
- */
-/**
- * @brief      M-E : is it a loader that is known ? Then it is running from here on.
- *
- * @param[in]  drive    0-3
- * @param[in]  address  Where it starts
  *
  * @return     false if it isn't known : the log has its checksum, to add it by
  */
@@ -196,9 +190,6 @@ static void _QueueBlock(void) {
 }
 
 /**
- * @brief      The command has come : find its file.
- */
-/**
  * @brief      The command has come : find its file. It only gives two letters of the name, so
  *             the rest is a wildcard. If it isn't there an error is sent.
  */
@@ -210,9 +201,6 @@ static void _Find(void) {
     queued = 4;bits = 0;fileEnd = true;
 }
 
-/**
- * @brief      Do whatever can be done with the lines as they are.
- */
 /**
  * @brief      Do whatever can be done with the lines as they are. Each state goes on to the
  *             next as soon as it can, so this goes round until one has to wait.
@@ -280,9 +268,6 @@ static void _Step(uint64_t now) {
 }
 
 /**
- * @brief      The port is read while Synergy's loader sends : the next two bits.
- */
-/**
  * @brief      The port is read while Synergy's loader sends : put the next two bits on the
  *             lines.
  *
@@ -305,10 +290,6 @@ static void _SynergyRead(uint64_t now) {
 }
 
 /**
- * @brief      The computer has changed what it pulls low. ATN is the end of ULoad ; Synergy's
- *             loader uses it.
- */
-/**
  * @brief      The computer has changed what it pulls low.
  *
  * @param[in]  atn    ATN : true is low
@@ -327,9 +308,6 @@ void DRVBusWrite(bool atn,bool clock,bool data,uint64_t now) {
     if (state != FAST_OFF) _Step(now);
 }
 
-/**
- * @brief      What the drive pulls low.
- */
 /**
  * @brief      What the drive pulls low.
  *

@@ -43,7 +43,8 @@ static void _Help(void) {
     printf("Platform options :\n");
     printf("  -storage <dir>   the directory that is the SD card (the current one if not given)\n");
     printf("  -headless        no window or sound\n");
-    printf("  -control         the serial link on TCP port %d (127.0.0.1)\n",CONTROL_PORT);
+    printf("  -control         let source/scripts/control.py work it, on TCP port %d (127.0.0.1)\n",CONTROL_PORT);
+    printf("  -port <n>        the same, on another port\n");
     printf("  -help            this, then the application's own\n\n");
 }
 
@@ -58,9 +59,10 @@ int main(int argc,char *argv[]) {
             pcStorage = argv[++i];
         } else if (strcmp(argv[i],"-headless") == 0) {
             pcHeadless = true;
-        } else if (strcmp(argv[i],"-control") == 0) {
-            if (!_PCListen(CONTROL_PORT)) {
-                printf("Can't listen on port %d.\n",CONTROL_PORT);
+        } else if (strcmp(argv[i],"-control") == 0 || (strcmp(argv[i],"-port") == 0 && i + 1 < argc)) {
+            int port = (argv[i][1] == 'p') ? atoi(argv[++i]) : CONTROL_PORT;
+            if (!_PCListen(port)) {
+                printf("Can't listen on port %d.\n",port);
                 return 1;
             }
         } else {

@@ -103,7 +103,7 @@ Each ends with something seen working, recorded in `status.md`.
 - Done when : each type of file can be started from the menu, on the PC and the board, and
   `loading.md` says how.
 
-### 6. The debugger, and control from the PC
+### 6. The debugger, and control from the PC (done)
 
 - F10 : registers, disassembly, memory, the TED's state, a breakpoint, step, step over.
 - `scripts/control.py` : files, disks, typing, the screen, memory, registers, pictures.

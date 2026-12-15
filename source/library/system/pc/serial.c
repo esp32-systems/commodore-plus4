@@ -9,10 +9,9 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Without -control, bytes sent go to standard output (with the log) and bytes
-//      received come from standard input, a line at a time as the terminal gives them.
-//      With -control, the link is a TCP port on 127.0.0.1, one connection at a time, so a
-//      program on the PC can use it as it would the board's USB-C port.
+//      With -control (or -port), the link is a TCP port on 127.0.0.1, one connection at a
+//      time, so a program on the PC can use it as it would the board's USB-C port. Without,
+//      there is no link : nothing is received, and what is sent is lost.
 //
 // *******************************************************************************************
 // *******************************************************************************************
@@ -126,10 +125,7 @@ static void _Drop(void) {
  * @param[in]  count  How many
  */
 void SYSSerialWrite(const uint8_t *data,int count) {
-    if (listener == NO_SOCKET) {
-        fwrite(data,1,count,stdout);fflush(stdout);
-        return;
-    }
+    if (listener == NO_SOCKET) return;
     // Someone may just have connected.
     _Accept();
     uint32_t start = SYSClock();
@@ -150,23 +146,13 @@ void SYSSerialWrite(const uint8_t *data,int count) {
  * @return     The next byte received, or -1 if there isn't one.
  */
 int SYSSerialRead(void) {
-    if (listener != NO_SOCKET) {
-        _Accept();
-        if (client == NO_SOCKET) return -1;
-        uint8_t byte;
-        int n = recv(client,(char *)&byte,1,0);
-        // 0 is the other end closing, and less than 0 an error, or just nothing there yet.
-        if (n == 1) return byte;
-        if (n == 0 || !WOULD_BLOCK()) _Drop();                                      // Closed, or broken.
-        return -1;
-    }
-    #ifdef _WIN32
-    return _kbhit() ? (int)(uint8_t)_getch() : -1;
-    #else
-    // Is there anything typed ? (Only a whole line is passed on by the terminal.)
-    struct pollfd input = { .fd = 0,.events = POLLIN };
-    if (poll(&input,1,0) <= 0 || !(input.revents & POLLIN)) return -1;
+    if (listener == NO_SOCKET) return -1;
+    _Accept();
+    if (client == NO_SOCKET) return -1;
     uint8_t byte;
-    return (read(0,&byte,1) == 1) ? byte : -1;
-    #endif
+    int n = recv(client,(char *)&byte,1,0);
+    if (n == 1) return byte;
+    // 0 is the other end closing, and less than 0 an error, or just nothing there yet.
+    if (n == 0 || !WOULD_BLOCK()) _Drop();
+    return -1;
 }

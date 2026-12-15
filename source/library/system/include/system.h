@@ -65,8 +65,8 @@ const char *SYSPlatform(void);                                                  
 uint32_t SYSFreeMemory(void);                                                       // Free internal RAM (board), bytes
 
 //
-//      The serial link : the board's USB-C port, which the log shares, or on the PC
-//      standard input and output, or a TCP port (-control).
+//      The serial link : the board's USB-C port, which the log shares, or on the PC a TCP
+//      port (-control). Without that there is nothing to read.
 //
 void SYSSerialWrite(const uint8_t *data,int count);                                 // Waits for room, up to a second
 int SYSSerialRead(void);                                                            // The next byte, or -1

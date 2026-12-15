@@ -52,6 +52,7 @@
 #include "drive.h"
 #include "tape.h"
 #include "c264_private.h"
+#include "cpu7501.h"
 
 // The computer's own 64K, which is all the TED can see.
 static uint8_t ram[0x10000 + 0x800];                                                // (+2K : the TED may fetch past the end.)
@@ -346,7 +347,7 @@ static void _IOWrite(uint16_t address,uint8_t value,uint64_t cycles) {
 uint8_t MCHPeek(uint16_t address) {
     if (readPage[address >> 8] != NULL) return readPage[address >> 8][address & 0xFF];
     if (address < 0x100) return address == 0 ? portDirection : (address == 1 ? (portData & portDirection) : ram[address]);
-    if (address >= 0xFF00 && address < 0xFF20) return ted.reg[address & 0x1F];
+    if (address >= 0xFF00 && address < 0xFF20) return TEDRead(address & 0x1F,ted.timerTick); // (Where it is in the line.)
     if (address >= 0xFF20) return romSelected ? highROM[(romLatch >> 2) & 3][address & 0x3FFF] : _RAMPage(0xFF)[address & 0xFF];
     return 0xFF;
 }
@@ -360,6 +361,18 @@ uint8_t MCHPeek(uint16_t address) {
  */
 void MCHPoke(uint16_t address,uint8_t value) {
     _RAMPage(address >> 8)[address & 0xFF] = value;
+}
+
+/**
+ * @brief      Write as the CPU would : to RAM, or to the I/O. Only while the CPU isn't
+ *             running an instruction.
+ *
+ * @param[in]  address  The address
+ * @param[in]  value    The byte
+ */
+void MCHWrite(uint16_t address,uint8_t value) {
+    if (writePage[address >> 8] != NULL) writePage[address >> 8][address & 0xFF] = value;
+    else _IOWrite(address,value,cpu.cycles);
 }
 
 /**

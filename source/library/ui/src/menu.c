@@ -24,29 +24,24 @@
 //      What is chosen is kept in C264.CFG then, too. The machine isn't run again until the
 //      key that closed the menu is up, so it doesn't see it.
 //
-//      The page is made as text, then the characters that aren't as they were are drawn on
-//      the display, over the TED's picture, with the kernal's own characters.
+//      The page is drawn by textpage.c, over the TED's picture.
 //
 // *******************************************************************************************
 // *******************************************************************************************
 
 #include <strings.h>
 #include <ctype.h>
-#include <stdarg.h>
 #include "platform.h"
 #include "c264.h"
 #include "ted.h"
 #include "tape.h"
 #include "settings.h"
+#include "textpage.h"
 #include "menu.h"
 
 #define COLUMNS         (46)                                                        // Characters, with the edges
 #define ROWS            (25)
 #define SCALE           (3)                                                         // Display pixels a pixel
-#define CELL            (8 * SCALE)
-// The box is in the middle of the display.
-#define BOX_X           ((DSP_WIDTH - COLUMNS * CELL) / 2)
-#define BOX_Y           ((DSP_HEIGHT - ROWS * CELL) / 2)
 #define LEFT            (2)                                                         // Where text starts
 #define WIDTH           (COLUMNS - LEFT * 2)                                        // and the most of it
 #define VALUE           (14)                                                        // Where a line's value starts
@@ -56,10 +51,6 @@
 #define HELP_ROW        (ROWS - 2)
 #define MAX_FILES       (2000)
 #define TYPING_PAUSE    (50)                                                        // Frames between letters of a name
-
-typedef enum { INK,TITLE,CHOSEN,HELP,WARNING,STYLES } STYLE;
-static const uint32_t colours[STYLES][2] = {                                        // Ink and paper
-    { 0xFFFFFF,0x102050 },{ 0xFFD040,0x102050 },{ 0x102050,0xFFFFFF },{ 0x90A8E0,0x102050 },{ 0xFF9080,0x102050 } };
 
 typedef enum { CLOSED,MENU,FILES,CLOSING } PAGE;
 
@@ -77,8 +68,6 @@ typedef struct _listfile {
     bool isNone;                                                                    // "(no tape)", or this directory
 } LISTFILE;
 
-// The kernal's characters, 8 bytes each.
-static const uint8_t *font;
 static SPEED speed = SPEED_NORMAL;
 static bool keep = false;
 static PAGE page = CLOSED;
@@ -93,64 +82,11 @@ static char folder[STG_MAX_PATH] = "/";                                         
 static LISTFILE *files = NULL;
 static int fileCount = 0,file = 0,fileTop = 0;                                      // How many, chosen, first shown
 
-// The page is made as text, then what is different from last time is drawn : so moving the bar draws
-// two lines, not the whole box.
-static char text[ROWS][COLUMNS + 1],shown[ROWS][COLUMNS + 1];                       // The page, and as it is drawn
-static uint8_t style[ROWS][COLUMNS],shownStyle[ROWS][COLUMNS];
-
 // *******************************************************************************************
 //
 //                                          Drawing
 //
 // *******************************************************************************************
-
-/**
- * @brief      A character's 8 bytes in the kernal's lower case set.
- */
-static const uint8_t *_Glyph(char c) {
-    // The kernal's characters are in screen code order, so letters start at 1, and capitals are
-    // where ASCII has them.
-    int code = 0x3F;                                                                // (? if it hasn't got it.)
-    if (c >= 'a' && c <= 'z') code = c - 'a' + 1;
-    else if (c >= ' ' && c <= 'Z') code = (c == '@') ? 0 : c;
-    else if (c == '[' || c == ']') code = c - 0x40;
-    // Those that PETSCII hasn't got are shown as the nearest there is.
-    else if (c == '_') code = 0x64;
-    else if (c == '`') code = 0x27;
-    else if (c == '{') code = '(';
-    else if (c == '}') code = ')';
-    else if (c == '~') code = '-';
-    return font + code * 8;
-}
-
-/**
- * @brief      Put text on the page, filling a width.
- */
-static void _Put(int row,int column,int width,STYLE s,const char *what) {
-    for (int i = 0;i < width;i++) {
-        // The text, then spaces to the width.
-        text[row][column + i] = (*what != '\0') ? *what++ : ' ';
-        style[row][column + i] = s;
-    }
-}
-
-/**
- * @brief      Put text on the page, as printf() makes it.
- *
- * @param[in]  row     The row
- * @param[in]  column  and column
- * @param[in]  width   How wide to fill
- * @param[in]  s       Its style
- * @param[in]  format  As printf()'s
- */
-static void _Print(int row,int column,int width,STYLE s,const char *format,...) {
-    char buffer[STG_MAX_PATH + 32];
-    va_list arguments;
-    va_start(arguments,format);
-    vsnprintf(buffer,sizeof(buffer),format,arguments);
-    va_end(arguments);
-    _Put(row,column,width,s,buffer);
-}
 
 /**
  * @brief      A name in no more than a width : one too long loses its middle, as the end
@@ -172,36 +108,6 @@ static const char *_Fit(const char *name,int width) {
         snprintf(out,sizeof(out),"%.*s..%s",head,plain,plain + n - tail);
     }
     return out;
-}
-
-/**
- * @brief      Draw the characters that have changed.
- */
-static void _Show(void) {
-    uint8_t *screen = NULL;
-    for (int row = 0;row < ROWS;row++) {
-        // Most rows are the same.
-        if (memcmp(text[row],shown[row],COLUMNS) == 0 && memcmp(style[row],shownStyle[row],COLUMNS) == 0) continue;
-        // (Only asked for if something is to be drawn.)
-        if (screen == NULL) screen = DSPFrameBuffer();
-        int y = BOX_Y + row * CELL;
-        for (int c = 0;c < COLUMNS;c++) {
-            if (text[row][c] == shown[row][c] && style[row][c] == shownStyle[row][c]) continue;
-            const uint8_t *glyph = _Glyph(text[row][c]);
-            const uint32_t *colour = colours[style[row][c]];
-            // Each of its pixels is a square of SCALE by SCALE.
-            for (int py = 0;py < CELL;py++) {
-                uint8_t *p = screen + (y + py) * DSP_STRIDE + (BOX_X + c * CELL) * DSP_BYTES;
-                for (int px = 0;px < CELL;px++) {
-                    uint32_t rgb = colour[(glyph[py / SCALE] & (0x80 >> (px / SCALE))) ? 0 : 1];
-                    *p++ = rgb & 0xFF;*p++ = (rgb >> 8) & 0xFF;*p++ = rgb >> 16;
-                }
-            }
-        }
-        memcpy(shown[row],text[row],COLUMNS);memcpy(shownStyle[row],style[row],COLUMNS);
-        // The board's display only sees what is sent to it from the cache.
-        DSPFlush(y,CELL);
-    }
 }
 
 /**
@@ -256,34 +162,34 @@ static const char *_Value(int n) {
  */
 static void _Draw(void) {
     // Start with nothing on it.
-    for (int row = 0;row < ROWS;row++) _Put(row,0,COLUMNS,INK,"");
+    TXTClear();
     if (page == MENU) {
-        _Put(1,LEFT,WIDTH,TITLE,"Commodore 264");
+        TXTPut(1,LEFT,WIDTH,TXT_TITLE,"Commodore 264");
         for (int n = 0;n < M_COUNT;n++) {
-            _Print(lines[n].row,LEFT,WIDTH,n == line ? CHOSEN : INK,"%-*s%s",VALUE,lines[n].name,_Value(n));
+            TXTPrint(lines[n].row,LEFT,WIDTH,n == line ? TXT_CHOSEN : TXT_INK,"%-*s%s",VALUE,lines[n].name,_Value(n));
         }
         // A change to the machine waits until the menu closes, so say so.
         const MCHCONFIG *now = MCHConfig();
-        if (now->pal != config.pal || now->hannes != config.hannes) _Put(MESSAGE_ROW,LEFT,WIDTH,WARNING,"Closing the menu will power on.");
-        _Put(HELP_ROW,LEFT,WIDTH,HELP,"Return choose Left/Right change F12 close");
+        if (now->pal != config.pal || now->hannes != config.hannes) TXTPut(MESSAGE_ROW,LEFT,WIDTH,TXT_WARNING,"Closing the menu will power on.");
+        TXTPut(HELP_ROW,LEFT,WIDTH,TXT_HELP,"Return choose Left/Right change F12 close");
     } else {
-        _Print(1,LEFT,WIDTH,TITLE,"%s%s",lines[choosing].name,choosing == M_START ? " a file" : "");
-        _Put(2,LEFT,WIDTH,HELP,_Fit(folder,WIDTH));
+        TXTPrint(1,LEFT,WIDTH,TXT_TITLE,"%s%s",lines[choosing].name,choosing == M_START ? " a file" : "");
+        TXTPut(2,LEFT,WIDTH,TXT_HELP,_Fit(folder,WIDTH));
         // Scroll the list just enough to show the one chosen.
         if (file < fileTop) fileTop = file;
         if (file >= fileTop + LIST_ROWS) fileTop = file - LIST_ROWS + 1;
         for (int i = 0;i < LIST_ROWS && fileTop + i < fileCount;i++) {
             LISTFILE *f = &files[fileTop + i];
-            STYLE s = (fileTop + i == file) ? CHOSEN : INK;
-            _Put(LIST_TOP + i,LEFT,WIDTH,s,_Fit(f->name,WIDTH - 6));
-            if (f->isDirectory) _Put(LIST_TOP + i,LEFT + WIDTH - 5,5,s,"<dir>");
+            TXTSTYLE s = (fileTop + i == file) ? TXT_CHOSEN : TXT_INK;
+            TXTPut(LIST_TOP + i,LEFT,WIDTH,s,_Fit(f->name,WIDTH - 6));
+            if (f->isDirectory) TXTPut(LIST_TOP + i,LEFT + WIDTH - 5,5,s,"<dir>");
         }
-        if (fileCount == 0) _Put(LIST_TOP,LEFT,WIDTH,INK,STGAvailable() ? "Nothing here" : "No SD card");
-        _Put(HELP_ROW,LEFT,WIDTH,HELP,"Return choose  Left up a folder  Esc back");
+        if (fileCount == 0) TXTPut(LIST_TOP,LEFT,WIDTH,TXT_INK,STGAvailable() ? "Nothing here" : "No SD card");
+        TXTPut(HELP_ROW,LEFT,WIDTH,TXT_HELP,"Return choose  Left up a folder  Esc back");
     }
     // What went wrong, if anything, instead of anything else there.
-    if (message[0] != '\0') _Put(MESSAGE_ROW,LEFT,WIDTH,WARNING,message);
-    _Show();
+    if (message[0] != '\0') TXTPut(MESSAGE_ROW,LEFT,WIDTH,TXT_WARNING,message);
+    TXTShow();
 }
 
 // *******************************************************************************************
@@ -588,8 +494,7 @@ static void _Open(void) {
     // A copy to change, and nothing on the display yet.
     config = *MCHConfig();
     message[0] = '\0';
-    // (A 0 is no character, so all of it is drawn.)
-    memset(shown,0,sizeof(shown));
+    TXTOpen(COLUMNS,ROWS,SCALE);
 }
 
 /**
@@ -600,7 +505,8 @@ static void _Open(void) {
  * @param[in]  keepThem    Write the settings to the storage when they change
  */
 void MNUInitialise(const uint8_t *characters,SPEED first,bool keepThem) {
-    font = characters;speed = first;keep = keepThem;
+    TXTInitialise(characters);
+    speed = first;keep = keepThem;
     if (settings.folder[0] != '\0') strcpy(folder,settings.folder);
 }
 
@@ -659,8 +565,5 @@ SPEED MNUSpeed(void) {
  * @return     It, or NULL if the menu isn't open
  */
 const char *MNULine(int row) {
-    static char buffer[COLUMNS + 1];
-    if (page == CLOSED || page == CLOSING || row < 0 || row >= ROWS) return NULL;
-    snprintf(buffer,sizeof(buffer),"%.*s",COLUMNS,text[row]);
-    return buffer;
+    return (page == CLOSED || page == CLOSING) ? NULL : TXTLine(row);
 }

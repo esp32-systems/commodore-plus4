@@ -17,6 +17,9 @@
 //      harness irq
 //          Interrupts : the I flag's delay after CLI and SEI, and the interrupt itself.
 //
+//      harness disassembler
+//          The disassembler's lengths, against the core, and some of its text.
+//
 //      harness harte <file.bin> ...
 //          Runs every test in each file (harte.py's format) : one instruction from the
 //          state given, then compares the registers, memory and the cycles taken.
@@ -192,6 +195,38 @@ static int _Irq(void) {
 }
 
 /**
+ * @brief      The disassembler : each instruction's length is how far the core goes to run
+ *             it, and a few are right as text.
+ */
+static int _Disassembler(void) {
+    static const struct { uint8_t bytes[3];const char *text; } some[] = {
+        { { 0x00 },"brk" },{ { 0xA9,0x41 },"lda #$41" },{ { 0xB1,0x22 },"lda ($22),y" },{ { 0xA1,0x22 },"lda ($22,x)" },
+        { { 0x9D,0x00,0x0C },"sta $0c00,x" },{ { 0xB6,0x10 },"ldx $10,y" },{ { 0xBE,0x34,0x12 },"ldx $1234,y" },
+        { { 0x6C,0xFE,0xFF },"jmp ($fffe)" },{ { 0x20,0xD2,0xFF },"jsr $ffd2" },{ { 0x0A },"asl" },
+        { { 0xD0,0xFE },"bne $1000" },{ { 0x10,0x10 },"bpl $1012" },{ { 0x94,0x10 },"sty $10,x" },{ { 0x97,0x10 },"sax $10,y" },
+        { { 0x2C,0x19,0xFF },"bit $ff19" },{ { 0xE0,0x05 },"cpx #$05" },{ { 0x99,0x00,0x0C },"sta $0c00,y" } };
+    int failed = 0;
+    char text[CPU_DISASSEMBLY];
+    for (int op = 0;op < 256;op++) {
+        if ((op & 0x1F) == 0x10 || cpu7501Cycles[op] == 0) continue;                // Branches, and JAMs
+        if (op == 0x00 || op == 0x20 || op == 0x40 || op == 0x60 || op == 0x4C || op == 0x6C) continue; // Jumps
+        uint8_t bytes[3] = { op,0x10,0x20 };
+        memset(memory,0,sizeof(memory));
+        memcpy(memory + 0x1000,bytes,3);
+        cpu.pc = 0x1000;cpu.a = cpu.x = cpu.y = 0;cpu.s = 0xFF;cpu.p = CPU_FLAG_I | CPU_FLAG_U;
+        cpu.irq = cpu.jammed = false;cpu.irqMask = 1;
+        CPUExecute(1);
+        if (cpu.pc - 0x1000 != CPUDisassemble(0x1000,bytes,text)) { printf("  %02X : %s isn't %d long\n",op,text,cpu.pc - 0x1000);failed++; }
+    }
+    for (unsigned i = 0;i < sizeof(some) / sizeof(some[0]);i++) {
+        CPUDisassemble(0x1000,some[i].bytes,text);
+        if (strcmp(text,some[i].text) != 0) { printf("  '%s' should be '%s'\n",text,some[i].text);failed++; }
+    }
+    printf("Disassembler : %s\n",failed == 0 ? "passed" : "FAILED");
+    return failed == 0 ? 0 : 1;
+}
+
+/**
  * @brief      The program : which test to run is on the command line.
  *
  * @param[in]  argc  How many words
@@ -204,6 +239,7 @@ int main(int argc,char *argv[]) {
         return _Klaus(argv[2],(unsigned)strtoul(argv[3],NULL,16));
     }
     if (argc >= 2 && strcmp(argv[1],"irq") == 0) return _Irq();
+    if (argc >= 2 && strcmp(argv[1],"disassembler") == 0) return _Disassembler();
     if (argc >= 3 && strcmp(argv[1],"harte") == 0) {
         long passed = 0,failed = 0;
         for (int i = 2;i < argc;i++) {
@@ -212,6 +248,6 @@ int main(int argc,char *argv[]) {
         printf("Tom Harte's tests : %ld passed, %ld failed\n",passed,failed);
         return failed == 0 ? 0 : 1;
     }
-    fprintf(stderr,"harness klaus <file> <success address> | harness irq | harness harte <file.bin> ...\n");
+    fprintf(stderr,"harness klaus <file> <success address> | harness irq | harness disassembler | harness harte <file.bin> ...\n");
     return 2;
 }

@@ -9,8 +9,8 @@ Kept up to date with each stage of [plan.md](plan.md). Last changed 15th Decembe
 | 2. Programs, tapes and cartridges | **Done** |
 | 3. The Hannes 256K | **Done** |
 | 4. The software, and the TED's accuracy | **Done** |
-| 5. The menu and settings | **Done** on the PC. On the board the menu opens and lists the SD card, with simulated keys |
-| 6. The debugger, and control from the PC | Not started |
+| 5. The menu and settings | **Done** on the PC. On the board the menu works, and keeps what is chosen, but each type of file hasn't been tried |
+| 6. The debugger, and control from the PC | **Done** : [how to use them](debugging.md) |
 | 7. Solder's SID Card | Not started |
 | 8. TED-X | Not started : [specified](ted-x.md) |
 | 9. The board | Started : it runs, and boots to READY. with time to spare |
@@ -18,9 +18,9 @@ Kept up to date with each stage of [plan.md](plan.md). Last changed 15th Decembe
 
 ## Tests
 
-The machine's 40 tests pass : booting and the clock (PAL and NTSC), disks, the 256K, the keyboard,
-the PC's keypad, the joysticks, the sound, the turbo CPU and the menu. So do the CPU's (Klaus Dormann's, the
-interrupt test, Tom Harte's 2,440,000).
+The machine's 59 tests pass : booting and the clock (PAL and NTSC), disks, the 256K, the keyboard,
+the PC's keypad, the joysticks, the sound, the turbo CPU, the menu, the debugger and control from
+the PC. So do the CPU's (Klaus Dormann's, the interrupt test, the disassembler's lengths, Tom Harte's 2,440,000).
 
 ## 0. The machine
 
@@ -87,7 +87,16 @@ Lykia Prologue (C64) is for the C64, not this machine.
 - Kept in `C264.CFG` on the storage. The command line's options are used instead where given.
 - The turbo CPU : as many times its own speed as there is time for, worked out every 5 frames
   (`main.c`, `c264_machine.c`). Games, demos, fast loaders and a tape start with it as without it.
-- **Not done** : starting each type of file from the menu on the board, with a real keyboard.
+- **Not done** : starting each type of file from the menu on the board.
+
+## 6. The debugger, and control from the PC
+
+- F10 : registers, disassembly (the undocumented opcodes too), the TED, the stack and memory ; step,
+  step over, run to a line, one breakpoint. A breakpoint doesn't slow the board at normal speed.
+- `control.py` : files, blank disks, disks, tapes, cartridges, typing, joysticks, the screen,
+  pictures, registers, memory, and the debugger. Tried on the board : files, a new D81, typing,
+  pictures and stepping. 800K takes 11 seconds to copy to the card, 4 to copy back.
+- **Not done** : changing memory or registers from the debugger's page (`control.py` can).
 
 ## To settle
 

@@ -111,6 +111,7 @@ int TEDEndLine(void);                                                           
                                                                                     // the line had
 bool TEDIRQ(void);                                                                  // The TED's IRQ output
 void TEDRedraw(void);                                                               // Send every line from the next frame
+void TEDDrawTo(uint8_t *picture);                                                   // Draw in memory, not on the display
 void TEDSoundSource(int16_t *stereo,int frames);                                    // The sound, for SNDSetSource()
 
 #define TED_DISPLAY_LINES   (240)                                                   // Lines shown (each 3 high), from

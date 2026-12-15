@@ -909,10 +909,6 @@ static void _Parent(char *dir) {
     if (slash == NULL || slash == dir) strcpy(dir,"/"); else *slash = '\0';
 }
 
-//
-//      CD : a path of directories (and an image), / between ; // first is the top ;
-//      .. or _ (the left arrow) is up.
-//
 /**
  * @brief      CD. Nothing changes unless the whole path is good.
  *

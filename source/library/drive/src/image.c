@@ -57,9 +57,6 @@ static char handlePath[IMG_PATH_SIZE];                                          
 // *******************************************************************************************
 
 /**
- * @brief      Sectors on a track.
- */
-/**
  * @brief      Sectors on a track. The outer tracks of a 1541's disk are longer, so have more.
  *
  * @param[in]  img    The image
@@ -78,9 +75,6 @@ int IMGSectors(IMAGE *img,int track) {
     return 17;
 }
 
-//
-//      Where a sector is in the file, or -1.
-//
 /**
  * @brief      Where a sector is in the file.
  *
@@ -179,9 +173,6 @@ bool IMGOpen(IMAGE *img,const char *path) {
 }
 
 /**
- * @brief      Read a sector.
- */
-/**
  * @brief      Read a sector, from the cache if it is there.
  *
  * @param[in]  img     The image
@@ -212,9 +203,6 @@ bool IMGRead(IMAGE *img,int track,int sector,uint8_t *data) {
     return true;
 }
 
-/**
- * @brief      Write a sector.
- */
 /**
  * @brief      Write a sector, to the file at once.
  *
@@ -258,10 +246,6 @@ static void _HeaderPlace(IMAGE *img,int *track,int *sector,int *name,int *id) {
 }
 
 /**
- * @brief      The disk's name (16 bytes, $A0 padded) and its id and DOS type (5 bytes :
- *             "ID 2A").
- */
-/**
  * @brief      The disk's name, and its id and DOS type.
  *
  * @param[in]  img   The image
@@ -286,10 +270,6 @@ bool IMGHeader(IMAGE *img,uint8_t *name,uint8_t *id) {
 //
 // *******************************************************************************************
 
-//
-//      Where a track's free count and bitmap are : the sector holding each, and the
-//      offsets. (D71's second side keeps its counts in 18/0, its bitmaps in 53/0.)
-//
 /**
  * @brief      Where a track's count of free sectors, and its bitmap (a bit each, 1 for free),
  *             are.
@@ -340,9 +320,6 @@ static bool _IsDirectoryTrack(IMAGE *img,int track) {
 }
 
 /**
- * @brief      Blocks free (the directory tracks not counted).
- */
-/**
  * @brief      Blocks free, as the directory shows : the directory's own tracks aren't counted.
  *
  * @param[in]  img  The image
@@ -361,9 +338,6 @@ int IMGBlocksFree(IMAGE *img) {
     return total;
 }
 
-//
-//      Mark a sector used (allocate) or free.
-//
 /**
  * @brief      Mark a sector as used or free, in the bitmap and the count.
  *
@@ -417,9 +391,6 @@ bool IMGFreeSector(IMAGE *img,int track,int sector) {
     return _SetSector(img,track,sector,false);
 }
 
-//
-//      A free sector on a track, or -1.
-//
 /**
  * @brief      Find a free sector on a track.
  *
@@ -438,12 +409,6 @@ static int _FreeOnTrack(IMAGE *img,int track) {
     return -1;
 }
 
-/**
- * @brief      Allocate a sector for a file : the nearest track to the directory with one
- *             free, as the DOS does (or, for the directory, on its own track).
- *
- * @return     false if the disk is full.
- */
 /**
  * @brief      Find a free sector for a file, and mark it used : on the nearest track to the
  *             directory that has one, as the DOS does, so the head moves less.
@@ -485,9 +450,6 @@ bool IMGAllocate(IMAGE *img,bool directory,int *track,int *sector) {
 
 /**
  * @brief      Start reading the directory.
- */
-/**
- * @brief      Start reading the directory.
  *
  * @param[in]  img  The image
  * @param      pos  Set to before the first slot
@@ -503,13 +465,6 @@ bool IMGDirectoryStart(IMAGE *img,IMGDIRPOS *pos) {
     return pos->track != 0;
 }
 
-/**
- * @brief      The next directory slot, used or not.
- *
- * @param      entry  Its 32 bytes (0-1 are the link, in the first of a sector)
- *
- * @return     false at the end.
- */
 /**
  * @brief      The next directory slot, used or not.
  *
@@ -534,9 +489,6 @@ bool IMGDirectoryNext(IMAGE *img,IMGDIRPOS *pos,uint8_t *entry) {
 }
 
 /**
- * @brief      Change a directory slot (the one IMGDirectoryNext() gave last).
- */
-/**
  * @brief      Change a directory slot : the one IMGDirectoryNext() gave last.
  *
  * @param[in]  img    The image
@@ -552,10 +504,6 @@ bool IMGDirectoryUpdate(IMAGE *img,IMGDIRPOS *pos,const uint8_t *entry) {
     return IMGWrite(img,pos->track,pos->sector,data);
 }
 
-/**
- * @brief      A free directory slot, adding a sector to the directory if they are all
- *             used. pos is left on it.
- */
 /**
  * @brief      Find a directory slot for a new file, adding a sector to the directory if they
  *             are all used.
@@ -587,9 +535,6 @@ bool IMGDirectoryFree(IMAGE *img,IMGDIRPOS *pos) {
 }
 
 /**
- * @brief      Free a file's sectors.
- */
-/**
  * @brief      Free a file's sectors, by following its chain.
  *
  * @param[in]  img     The image
@@ -612,10 +557,6 @@ void IMGFreeChain(IMAGE *img,int track,int sector) {
 //
 // *******************************************************************************************
 
-/**
- * @brief      Make the block map say everything is free but the directory tracks' own
- *             sectors : the header, the maps, and the first directory sector.
- */
 /**
  * @brief      Make the block map say everything is free, but for the sectors the directory
  *             tracks need : the header, the maps, and the directory's first.
@@ -647,14 +588,6 @@ static bool _ClearMap(IMAGE *img) {
     return ok;
 }
 
-/**
- * @brief      Format it : an empty directory, with a new name.
- *
- * @param      img         The image
- * @param[in]  name        The disk's name (PETSCII), up to 16
- * @param[in]  nameLength  Its length
- * @param[in]  id          Two characters, or NULL to keep the old ones
- */
 /**
  * @brief      Format a disk : an empty directory, with a new name.
  *
@@ -700,10 +633,6 @@ bool IMGFormat(IMAGE *img,const uint8_t *name,int nameLength,const uint8_t *id) 
     return IMGWrite(img,t,d81 ? 3 : 1,data) && _ClearMap(img);
 }
 
-/**
- * @brief      Validate (COLLECT) : work the block map out again from the files, and scratch
- *             those that weren't closed.
- */
 /**
  * @brief      Validate (COLLECT) : work the block map out again from the files, and scratch
  *             those that weren't closed.

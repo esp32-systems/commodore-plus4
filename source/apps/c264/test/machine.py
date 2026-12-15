@@ -224,5 +224,97 @@ with tempfile.TemporaryDirectory() as storage:
 	log,screen = menu("{F12}",600,["-pal","-hannes","-keyjoy","0"])
 	check("the command line's are used instead of them",menuHas(log,"Video","PAL") and menuHas(log,"Memory","64K and") and menuHas(log,"Keypad","numbers"))
 
+#
+#		The debugger. Its page is printed after a '#', as the menu's is.
+#
+def debuggerLine(log,start):
+	return next((l for l in log if l.startswith("#  " + start)),"")
+
+log,_ = run(["-break","E1E7","-type","DIRECTORY\\n"],700)
+check("debugger : stops at a breakpoint",any("breakpoint" in l for l in log) and debuggerLine(log,">*").startswith("#  >* e1e7  58         cli"))
+log,_ = run(["-break","E1E7","-type","DIRECTORY\\n","-pctype","{F7}"],900)
+check("debugger : F7 steps",debuggerLine(log,"> ").startswith("#  >  e1e8  60         rts"))
+code = "10 FORI=0TO8:READA:POKE8192+I,A:NEXT:SYS8192\\n20 DATA32,4,32,96,169,65,141,0,12,96\\nRUN\\n".replace("TO8","TO9")		# jsr $2004 : rts : lda #65 : sta $c00 : rts
+log,_ = run(["-break","2000","-type",code],900)
+check("debugger : a breakpoint in RAM",debuggerLine(log,">*").startswith("#  >* 2000  20 04 20   jsr $2004"))
+log,_ = run(["-break","2000","-type",code,"-pctype","~{F8}"],1200)
+check("debugger : F8 steps over a JSR",debuggerLine(log,"> ").startswith("#  >  2003  60") and debuggerLine(log,"0c00  41") != "")
+log,screen = run(["-pctype","{F10}{F10}print 7-1\\n"],900)
+check("debugger : F10 stops, and runs again",screenHas(screen," 6") and debuggerLine(log,"Debugger") == "")
+log,_ = run(["-pctype","{F10}e000{F9}{+F}{+F}{+0}{+0}"],900)
+check("debugger : addresses, and F9",debuggerLine(log," * e000") != "" and debuggerLine(log,"ff00") != "")
+
+#
+#		Control from the PC, through control.py, with the emulator running meanwhile.
+#
+sys.path.insert(0,os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","..","scripts"))
+import control,socket,time
+
+with tempfile.TemporaryDirectory() as storage:
+	with socket.socket() as s:																# A port that nothing is using
+		s.bind(("127.0.0.1",0))
+		port = s.getsockname()[1]
+	emulator = subprocess.Popen([program,"-headless","-nosettings","-fast","-storage",storage,"-port",str(port)],
+								stdin = subprocess.DEVNULL,stdout = subprocess.DEVNULL)
+	try:
+		time.sleep(0.5)
+		with control.Emulator("tcp:127.0.0.1:{0}".format(port)) as e:
+			e.waitReady()
+			e.type("print 6*7\\n")
+			e.waitReady()
+			check("control : types, and reads the screen"," 42" in e.screen())
+			data = bytes(i * 7 & 0xFF for i in range(10000))
+			e.makeDirectory("sub")
+			e.write("sub/a file.bin",data)
+			e.rename("sub/a file.bin","sub/b.bin")
+			check("control : files",e.read("sub/b.bin") == data and e.list("sub") == [("b.bin",False,10000)])
+			e.delete("sub/b.bin")
+			e.delete("sub")
+			check("control : deletes them",e.list() == [])
+			for kind in ("d64","d71","d81"):
+				e.newDisk("new."+kind,"made here","x1")
+				e.mount(9,"new."+kind)
+				e.type('scnclr\\n10 print"on disk"\\ndsave"prog",u9\\nnew\\ndload"prog",u9\\nrun\\ndirectory u9\\n')
+				e.waitReady()
+				check("control : a new "+kind,"ON DISK" in e.screen() and any('"MADE HERE       " X1' in l for l in e.screen()) and e.disk(9).endswith("new."+kind))
+			e.poke(0x2000,bytes([0xEE,0x00,0x0C,0x60]))										# inc $c00 : rts
+			e.breakpoint(0x2000)
+			e.type("scnclr:sys 8192\\n")
+			e.waitStopped()
+			before,was = e.peek(0x0C00)[0],e.registers()
+			e.step()
+			check("control : a breakpoint, and a step",was["PC"] == 0x2000 and e.registers()["PC"] == 0x2003 and e.peek(0x0C00)[0] == before + 1)
+			e.setRegister("A",0x5A)
+			check("control : sets a register",e.registers()["A"] == 0x5A)
+			e.breakpoint(None)
+			e.run()
+			e.waitReady()
+			e.poke(0xE000,b"\x12",True)
+			check("control : RAM under the ROM",e.peek(0xE000,1,True) == b"\x12" and e.peek(0xE000) != b"\x12")
+			e.poke(0xFF19,b"\x32")															# A red border, through the I/O
+			time.sleep(0.2)
+			width,height,rows = e.picture()
+			red = rows[5][0:3]
+			check("control : changes the TED, and takes a picture",(width,height) == (1280,720) and len(rows) == 720 and all(len(r) == 3840 for r in rows) and red[0] > red[1] + 40)
+			e.write("run.prg",bytes([1,16,14,16,10,0,0x99,0x22]) + b"MENU" + bytes([0x22,0,0,0]))
+			e.start("run.prg")
+			while e.status()[2]:
+				time.sleep(0.05)
+			e.waitReady()
+			check("control : starts a file","MENU" in e.screen())
+			refused = False
+			try:
+				e.mount(8,"nothing.d64")
+			except control.ControlError:
+				refused = True
+			check("control : says if something is wrong",refused)
+		with control.Emulator("tcp:127.0.0.1:{0}".format(port)) as e:
+			check("control : can connect again",e.status() == [False,False,False])
+	except (control.ControlError,OSError) as error:
+		check("control",False,str(error))
+	finally:
+		emulator.terminate()
+		emulator.wait()
+
 print("The machine : {0}".format("all passed" if failed == 0 else "{0} failed".format(failed)))
 sys.exit(failed)

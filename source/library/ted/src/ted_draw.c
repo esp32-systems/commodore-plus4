@@ -60,6 +60,7 @@ static bool paletteReady = false;
 // colours needn't be kept.
 static uint32_t lineHash[TED_DISPLAY_LINES];                                        // What was sent to each line
 static bool lineSent[TED_DISPLAY_LINES];
+static uint8_t *picture = NULL;                                                     // TEDDrawTo()'s
 
 /**
  * @brief      Send every line again from the next frame (something else has drawn on the
@@ -67,6 +68,16 @@ static bool lineSent[TED_DISPLAY_LINES];
  */
 void TEDRedraw(void) {
     for (int i = 0;i < TED_DISPLAY_LINES;i++) lineSent[i] = false;
+}
+
+/**
+ * @brief      Draw in memory from now on, as the debugger has the display.
+ *
+ * @param      to  A copy of the display, DSP_STRIDE * DSP_HEIGHT bytes, kept up to date ;
+ *                 NULL for the display again
+ */
+void TEDDrawTo(uint8_t *to) {
+    picture = to;
 }
 
 /**
@@ -273,9 +284,10 @@ void _TEDDrawLine(void) {
     for (int i = 0;i < LINE_WORDS;i++) hash = (hash ^ words[i]) * 16777619u;
     if (!lineSent[y] || lineHash[y] != hash) {
         lineSent[y] = true;lineHash[y] = hash;
-        uint8_t *out = DSPLineBuffer();
-        _Expand(out,colour);
         // Three display lines for each.
-        DSPLineOutput(out,y * 3,3);
+        uint8_t *out = (picture != NULL) ? picture + y * 3 * DSP_STRIDE : DSPLineBuffer();
+        _Expand(out,colour);
+        if (picture == NULL) DSPLineOutput(out,y * 3,3);
+        else for (int i = 1;i < 3;i++) memcpy(out + i * DSP_STRIDE,out,DSP_STRIDE);
     }
 }
