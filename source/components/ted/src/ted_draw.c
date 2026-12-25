@@ -250,6 +250,7 @@ void _TEDDrawLine(void) {
 
     // The first time, turn the palette round for the display.
     if (!paletteReady) {
+        TEDMakePalette();
         for (int i = 0;i < 128;i++) {
             colourBGR[i][0] = tedPalette[i] & 0xFF;
             colourBGR[i][1] = (tedPalette[i] >> 8) & 0xFF;

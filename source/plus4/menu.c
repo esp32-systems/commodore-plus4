@@ -209,7 +209,7 @@ static int _Compare(const void *a,const void *b) {
 }
 
 static bool _IsWanted(const char *name) {
-    static const char *disks[] = { ".d64",".d71",".d81",".lst",NULL },*tapes[] = { ".tap",NULL },
+    static const char *disks[] = { ".d64",".d71",".d81",NULL },*tapes[] = { ".tap",NULL },
                       *cartridges[] = { ".crt",".bin",".rom",NULL },
                       *all[] = { ".prg",".p00",".d64",".d71",".d81",".tap",".crt",".bin",".rom",NULL };
     const char **types = (browsingFor == START) ? all : (browsingFor == TAPE) ? tapes : (browsingFor == CARTRIDGE) ? cartridges : disks;

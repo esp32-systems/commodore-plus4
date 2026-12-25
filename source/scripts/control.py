@@ -3,7 +3,7 @@
 # *******************************************************************************************
 #
 #       Name :      control.py
-#       Purpose :   Control the Mindset emulator (on the board, or the runtime) from the PC.
+#       Purpose :   Control the Plus/4 emulator (on the board, or the runtime) from the PC.
 #       Date :      25th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
@@ -13,10 +13,9 @@
 #       It talks to the control part (components/control) over the board's USB-C port, or the
 #       runtime's TCP port (make run ARGS=-control). The board's log is off while it does.
 #
-#       Files on the storage (SD card) can be listed, copied, renamed and deleted. Disk images and cartridges can
-#       be put in, and the files on a DOS disk listed, copied on and off, and run (dosdisk.py). Text can be typed,
-#       the mouse moved, the clock set, the machine reset, paused, and run for some frames, its registers and
-#       memory read, and the display saved.
+#       Files on the storage (SD card) can be listed, copied, renamed and deleted. Programs can be started, disks
+#       made and put in, tapes and cartridges too. Text can be typed, keys pressed, the machine reset, paused, and
+#       run for some frames, its registers and memory read and changed, and the display saved.
 #
 #       Run with no arguments, or -h, for the commands. Needs pyserial for the board.
 #
@@ -24,13 +23,13 @@
 # *******************************************************************************************
 
 import argparse,os,socket,struct,sys,time,zlib
-import dosdisk
 
 DEFAULT_PORT = "COM3" if os.name == "nt" else "/dev/ttyACM0"
 RUNTIME_PORT = "tcp:localhost:6565"
 CHUNK = 4096                                                                    # Bytes a command carries
 
-DRIVES = 2
+DRIVES = (8,9,10,11)
+MENU_COLUMNS = 44
 TYPING = 200                                                                    # Characters sent at once
 
 class ControlError(Exception):
@@ -105,12 +104,12 @@ class Link:
                     line = self._ReadLine(end - time.time())
                 except ControlError:
                     break
-                if line.startswith("OK MINDSETCONTROL"):
+                if line.startswith("OK PLUS4CONTROL"):
                     time.sleep(0.05)                                            # Anything after it : discard.
                     self.buffer = b""
                     self._Receive()
                     return
-        raise ControlError("The Mindset does not answer : is the emulator running ?")
+        raise ControlError("The Plus/4 does not answer : is the emulator running ?")
 
     #
     #       Send a command, return the reply after OK (or raise its error).
@@ -231,46 +230,16 @@ class Controller:
         self.link = link
         self.storage = Storage(link)
 
-    def Disk(self,drive):                                                       # The image in a drive, or None
-        reply = self.link.Command("DISK",drive)
-        return bytes.fromhex(reply).decode("latin-1") if reply != "" else None
+    def Disk(self,drive):                                                       # What is in drive 8 to 11
+        return bytes.fromhex(self.link.Command("DISK",DriveNumber(drive))).decode("latin-1")
 
-    def Same(self,a,b):
-        return a is not None and a.strip("/").lower() == b.strip("/").lower()
-
-    def Changed(self,image):                                                    # A disk image rewritten : put it
-        for drive in range(DRIVES):                                             # in again, so it is read anew.
-            if self.Same(self.Disk(drive),image):
-                self.link.Command("MOUNT",drive,Name(image))
-
-    def Image(self,name):                                                       # 0 or 1 : the disk in that drive
-        if name not in ("0","1"):
-            return name
-        image = self.Disk(int(name))
-        if image is None:
-            raise ControlError("No disk in drive {0}".format(name))
-        return image
-
-    def LoadDisk(self,image):                                                   # A DOS disk image, from the storage
-        for drive in range(DRIVES):                                             # (In a drive : put in again, which first
-            if self.Same(self.Disk(drive),image):                               # writes back what DOS has changed.)
-                self.link.Command("MOUNT",drive,Name(image))
-        return dosdisk.DosDisk(self.storage.ReadAll(image))
-
-    def SaveDisk(self,image,disk):                                              # and back
-        drives = [d for d in range(DRIVES) if self.Same(self.Disk(d),image)]
-        for drive in drives:                                                    # (Taken out meanwhile.)
-            self.link.Command("UNMOUNT",drive)
-        self.storage.MakePath(image)
-        data = disk.Bytes()
-        self.storage.WriteAll(image,data,Progress(image,len(data)))
-        for drive in drives:
-            self.link.Command("MOUNT",drive,Name(image))
+    def Mount(self,drive,image):
+        self.link.Command("MOUNT",DriveNumber(drive),Name(image))
 
     def Type(self,text,timeout = 60):
         data = text.encode("latin-1")
-        for start in range(0,len(data),200):
-            self.link.Command("TYPE",Hex(data[start:start+200]))
+        for start in range(0,len(data),TYPING):
+            self.link.Command("TYPE",Hex(data[start:start+TYPING]))
             self.WaitTyping(timeout)
 
     def WaitTyping(self,timeout = 60):
@@ -278,7 +247,46 @@ class Controller:
         while self.link.Command("STATUS").split()[3] == "1":
             if time.time() > end:
                 raise ControlError("Typing took too long")
-            time.sleep(0.05)
+            time.sleep(0.02)
+
+    def WaitStopped(self,timeout = 60):                                         # At a breakpoint
+        end = time.time() + timeout
+        while self.link.Command("STATUS").split()[4] == "0":
+            if time.time() > end:
+                raise ControlError("It hasn't stopped")
+            time.sleep(0.02)
+
+    def Registers(self):
+        return dict(zip(("PC","A","X","Y","SP","P"),(int(v,16) for v in self.link.Command("REGS").split())))
+
+    def Peek(self,address,count = 1,ram = False):
+        data = b""
+        while len(data) < count:
+            n = min(CHUNK,count - len(data))
+            data += bytes.fromhex(self.link.Command("PEEKRAM" if ram else "PEEK","{0:X}".format(address + len(data)),"{0:X}".format(n)))
+        return data
+
+    def Poke(self,address,data,ram = False):
+        self.link.Command("POKERAM" if ram else "POKE","{0:X}".format(address),Hex(data))
+
+    def Screen(self):                                                           # 25 lines, from the screen's codes
+        codes = bytes.fromhex(self.link.Command("SCREEN"))
+        def Character(c):
+            c &= 0x7F
+            return chr(c + 0x40) if c < 0x20 else chr(c) if c < 0x40 else chr(c + 0x20) if c < 0x60 else "."
+        return ["".join(Character(c) for c in codes[row * 40:row * 40 + 40]).rstrip() for row in range(25)]
+
+    def Menu(self):                                                             # Its lines, and the row chosen ; None if shut
+        reply = self.link.Command("MENU").split()
+        if not reply:
+            return None
+        text = bytes.fromhex(reply[1]).decode("latin-1")
+        return [text[i:i + MENU_COLUMNS] for i in range(0,len(text),MENU_COLUMNS)],int(reply[0],16)
+
+def DriveNumber(drive):
+    if int(drive) not in DRIVES:
+        raise ControlError("The drives are 8 to 11")
+    return int(drive) - 8
 
 def Number(text):
     text = text.strip().lower()
@@ -343,7 +351,7 @@ def SavePNG(name,rows):
         f.write(Chunk(b"IDAT",zlib.compress(b"".join(b"\0" + r for r in rows))) + Chunk(b"IEND",b""))
 
 
-def Stats(link):                                                                # us, the 80186's cycles, us busy, frames, memory
+def Stats(link):                                                                # us, the CPU's cycles, us busy, frames, memory
     return [int(v,16) for v in link.Command("STATS").split()]
 
 def Tasks(link):                                                                # name : (core, us since the last time)
@@ -371,7 +379,7 @@ def Measure(link,seconds,speed,cores):
     us,cycles,busy,frames = [b[i] - a[i] for i in range(4)]
     print("{0} for {1:.1f} seconds".format("Flat out" if speed == 0 else "{0} times real speed".format(speed),us / 1e6))
     print("  Frames          : {0:.1f} a second".format(frames * 1e6 / us))
-    print("  80186           : {0:.2f}MHz (a real one : 6)".format(cycles / us))
+    print("  7501            : {0:.2f}MHz (a real one : 1.1 with the screen on, 1.8 at most)".format(cycles / us))
     print("  The machine     : {0:.1f}% of core 0, and of the rest, control, USB and waiting".format(busy * 100 / us))
     print("  Memory free     : {0}K on the chip".format(b[4] // 1024))
     if not cores:
@@ -385,63 +393,56 @@ def Measure(link,seconds,speed,cores):
                       "idle" if n.startswith("IDLE") else n,tasks[n][1] * 100 / us))
 
 def Main():
-    parser = argparse.ArgumentParser(description = "Control the Mindset emulator, on the board or in the runtime.",
+    parser = argparse.ArgumentParser(description = "Control the Plus/4 emulator, on the board or on the PC.",
         formatter_class = argparse.RawDescriptionHelpFormatter,
         epilog = """commands:
   ls [dir]                      list the storage (SD card)
   get <file> [local]            copy a file from the storage
-  put <local> [file]            copy a file to the storage (a name ending / : into
-                                that directory, so put *.bin carts/ copies them all)
+  put <local> ... [file]        copy a file to the storage (a name ending / : into that
+                                directory, so put *.prg games/ copies them all)
   rm <file> ...                 delete files, or empty directories
   mv <old> <new>                rename a file
   mkdir <dir>                   make a directory
+  roms [local dir]              put the ROMs in /roms/plus4 (from build/roms/plus4)
 
-  mount [drive] <image>         put a disk image (.imd, or a plain .img) in drive 0 or 1
-                                (default 0)
-  umount [drive]                take the disk out (written back first if it has changed)
-  disks                         show what is in each drive, and the hard disks
+  start <file>                  power on, and run a program, disk, tape or cartridge from
+                                the storage
+  dostart <local>               the same, from this computer (it is copied to run/ first)
+  new <image> [name] [id]       make a new disk : .d64, .d71 or .d81
+  mount [drive] <image>         put a disk image, or a directory, in drive 8 to 11 (default 8)
+  umount [drive]                take it out
+  disks                         show what is in each drive
+  tape [file]                   put a tape in, or take it out
+  play / stop-tape              the datasette's buttons
+  cart [file]                   plug in a cartridge, or unplug it
 
-  new <image>                   make a new, empty DOS disk (360K)
-  dir <disk> [dir]              list the files on a DOS disk : <disk> is an image on the
-                                storage, or 0 or 1 for the one in that drive
-  dget <disk> <file> [local]    copy a file off a DOS disk
-  dall <disk> [dir]             copy all of a DOS disk into a directory of the storage (hd0,
-                                drive C, if not given). Then reset, for DOS to see it.
-  dput <disk> <local> [file]    copy a file on to a DOS disk (replacing any)
-  drm <disk> <file>             delete a file from a DOS disk
-  dosrun <program> [files ...]  run a .COM, .EXE or .BAT from this computer : DOS must be
-                                waiting at its prompt. It goes on a new disk (run.imd), with
-                                any other files it needs, in drive 1, and B:<program> is typed
-
-  cart <slot> <file>            put a cartridge in slot 1 or 2 : a .rom, or a .ram (which is
-                                made, new, if it isn't there). Then reset, to start it.
-  uncart <slot>                 take it out (its RAM is saved)
-  carts                         show what is in each slot
-
-  roms [local dir]              put the ROMs in /roms/mindset (from build/roms/mindset)
-  type <text>                   type text : \\n is RETURN, \\c ALT-SYS CONFIG, \\r ALT-RESET, \\p a second's pause
-  mouse <dx> <dy> [l][r]        move the mouse (decimal, right and down), and hold its left and right buttons down
-                                (until the next mouse command)
-  time [set]                    show the emulator's clock, or set it (and the Mindset's) from this computer's
-  reset                         reset it (the disks stay in)
-  pause / resume                stop and start it
-  run <frames>                  run that many frames (60 a second), then pause
-  status                        paused or not, and the frame count
-  regs [reg=value ...]          show the 80186's registers, or change them
-  peek <address> [count]        show memory (20 bit addresses), as the 80186 sees it
-  poke <address> <byte> ...     change memory (RAM only)
+  type <text>                   type text : \\n is RETURN
   key <keys> ...                press keys, one after another. Those joined with + go
                                 together (ctrl+f12) ; print is the menu's, scroll the debugger's
+  joy <port> [u][d][l][r][f]    hold joystick 1 or 2 (nothing : let go)
+  screen                        the text on the screen
   menu                          what the menu shows, if it is open
-  shot [local]                  save the display, as a PNG file (default shot.png), or a .ppm
+  shot [local]                  save the display, as a PNG file (default shot.png)
+
+  reset / power                 its reset button / power off and on
+  pause / resume                stop and start it
+  run <frames>                  run that many frames, then pause
+  status                        paused or not, and the frame count
+  break [address]               stop in the debugger when the CPU gets there ; none : never
+  stop / go / step              the debugger's
+  regs [reg=value ...]          show the CPU's registers, or change them
+  peek <address> [count]        show memory, as the CPU sees it (peekram : the RAM)
+  poke <address> <byte> ...     change memory, and the I/O (pokeram : the RAM)
+
+  turbo [0 or 1]                the turbo CPU
   speed [n]                     show or set the speed : 1-16 times, 0 flat out
   bench [seconds]               run flat out for a time (default 10) : its speed
-  cores [seconds] [speed]       what each core is doing
-                                (default 10 seconds, real speed)
+  cores [seconds] [speed]       what each core is doing (default 10 seconds, real speed)
 
-numbers are hex ($ or 0x may go before them, # for decimal).""")
+numbers are hex ($ or 0x may go before them, # for decimal), but for drives, ports, frames,
+seconds and speeds.""")
     parser.add_argument("--port",help = "the board's port (default {0}), or tcp:host:port".format(DEFAULT_PORT))
-    parser.add_argument("-r","--runtime",action = "store_true",help = "the runtime, at " + RUNTIME_PORT)
+    parser.add_argument("-r","--runtime",action = "store_true",help = "the PC version, at " + RUNTIME_PORT)
     parser.add_argument("-t","--timeout",type = float,default = 60,help = "seconds to wait for run's frames")
     parser.add_argument("-v","--verbose",action = "store_true",help = "show the commands sent")
     parser.add_argument("command",nargs = argparse.REMAINDER)
@@ -449,11 +450,9 @@ numbers are hex ($ or 0x may go before them, # for decimal).""")
     if not args.command:
         parser.print_help()
         return 0
-    port = args.port or (RUNTIME_PORT if args.runtime else DEFAULT_PORT)
-    link = Link(port,args.verbose)
+    link = Link(args.port or (RUNTIME_PORT if args.runtime else DEFAULT_PORT),args.verbose)
     try:
-        controller = Controller(link)
-        Run(link,controller,controller.storage,args.command,args)
+        Run(link,Controller(link),args.command[0].lower(),args.command[1:],args)
     finally:
         link.Close()
     return 0
@@ -462,9 +461,25 @@ def Need(words,low,high,usage):
     if not low <= len(words) <= high:
         raise ControlError("usage : " + usage)
 
-def Run(link,c,storage,words,args):
-    command,words = words[0].lower(),words[1:]
-    if command == "ls":
+def Put(storage,local,target):
+    name = target + os.path.basename(local) if target == "" or target.endswith("/") else target
+    data = open(local,"rb").read()
+    storage.MakePath(name)
+    storage.WriteAll(name,data,Progress(name,len(data)))
+    print("{0} : {1} bytes".format(name,len(data)))
+    return name
+
+SIMPLE = { "reset":"RESET","power":"POWER","pause":"PAUSE","resume":"RESUME","stop":"STOP","go":"GO","step":"STEP",
+           "play":"PLAY 1","stop-tape":"PLAY 0" }
+
+def Run(link,c,command,words,args):
+    storage = c.storage
+    if command in SIMPLE:
+        Need(words,0,0,command)
+        link.Command(SIMPLE[command])
+        if command == "step":
+            Run(link,c,"regs",[],args)
+    elif command == "ls":
         Need(words,0,1,"ls [dir]")
         for name,isDirectory,size in storage.List(words[0] if words else "/"):
             print("{0:>10}  {1}".format("<DIR>" if isDirectory else size,name + ("/" if isDirectory else "")))
@@ -475,207 +490,114 @@ def Run(link,c,storage,words,args):
         open(local,"wb").write(data)
         print("{0} : {1} bytes".format(local,len(data)))
     elif command == "put":
-        Need(words,1,999,"put <local> ... [file or dir/]")
-        target = words[-1] if len(words) > 1 else ""
-        files = words[:-1] if len(words) > 1 else words
-        if len(files) > 1 and not target.endswith("/"):
-            raise ControlError("usage : put <local> ... <dir/> (several files go into a directory)")
+        Need(words,1,9999,"put <local> ... [file or dir/]")
+        target,files = "",words
+        if len(words) > 1 and (words[-1].endswith("/") or len(words) == 2):
+            target,files = words[-1],words[:-1]
         for local in files:
-            data = open(local,"rb").read()
-            name = target + os.path.basename(local) if target == "" or target.endswith("/") else target
-            storage.WriteAll(name,data,Progress(name,len(data)))
-            print("{0} : {1} bytes".format(name,len(data)))
+            Put(storage,local,target)
     elif command == "rm":
-        Need(words,1,999,"rm <file> ...")
+        Need(words,1,9999,"rm <file> ...")
         for name in words:
             storage.Delete(name)
     elif command == "mv":
         Need(words,2,2,"mv <old> <new>")
-        storage.Rename(words[0],words[1])
+        storage.Rename(*words)
     elif command == "mkdir":
         Need(words,1,1,"mkdir <dir>")
-        storage.MakeDirectory(words[0])
-    elif command == "mount":
-        Need(words,1,2,"mount [drive] <image>")
-        drive = int(words[0]) if len(words) == 2 else 0
-        link.Command("MOUNT",drive,Name(words[-1]))
-    elif command in ("umount","unmount"):
-        Need(words,0,1,"umount [drive]")
-        link.Command("UNMOUNT",int(words[0]) if words else 0)
-    elif command == "disks":
-        for drive in range(DRIVES):
-            print("Drive {0} : {1}".format(drive,c.Disk(drive) or "(empty)"))
-        for n in range(int(link.Command("HARD"),16)):
-            print("Hard disk {0} : /hd{1}".format("CDEF"[n],n))
-    elif command in ("cart","uncart"):
-        Need(words,*((2,2,"cart <slot> <file>") if command == "cart" else (1,1,"uncart <slot>")))
-        if words[0] not in ("1","2"):
-            raise ControlError("The slots are 1 and 2")
-        link.Command(command.upper(),int(words[0]) - 1,*[Name(w) for w in words[1:]])
-    elif command == "carts":
-        for slot in range(2):
-            name = bytes.fromhex(link.Command("INSLOT",slot)).decode("latin-1")
-            print("Slot {0} : {1}".format(slot + 1,name or "(empty)"))
-    elif command == "new":
-        Need(words,1,1,"new <image>")
-        if storage.Exists(words[0]):
-            raise ControlError("{0} is there already".format(words[0]))
-        c.SaveDisk(words[0],dosdisk.DosDisk.New(words[0].lower().endswith(".img")))
-    elif command == "dir":
-        Need(words,1,2,"dir <disk> [dir]")
-        dosdisk.Show(c.LoadDisk(c.Image(words[0])),words[1] if len(words) > 1 else "")
-    elif command == "dget":
-        Need(words,2,3,"dget <disk> <file> [local]")
-        local = words[2] if len(words) > 2 else os.path.basename(words[1].replace("\\","/"))
-        data = c.LoadDisk(c.Image(words[0])).Get(words[1])
-        open(local,"wb").write(data)
-        print("{0} : {1} bytes".format(local,len(data)))
-    elif command == "dall":
-        Need(words,1,2,"dall <disk> [dir]")
-        top = (words[1] if len(words) > 1 else "hd0").rstrip("/")
-        for name,data in c.LoadDisk(c.Image(words[0])).All():
-            storage.MakePath(top + "/" + name)
-            if data is not None:
-                storage.WriteAll(top + "/" + name,data)
-                print(top + "/" + name)
-            elif not storage.Exists(top + "/" + name):
-                storage.MakeDirectory(top + "/" + name)
-    elif command == "dput":
-        Need(words,2,3,"dput <disk> <local> [file]")
-        data = open(words[1],"rb").read()
-        image = c.Image(words[0])
-        disk = c.LoadDisk(image)
-        disk.Put(words[2] if len(words) > 2 else os.path.basename(words[1]),data)
-        c.SaveDisk(image,disk)
-    elif command == "drm":
-        Need(words,2,2,"drm <disk> <file>")
-        image = c.Image(words[0])
-        disk = c.LoadDisk(image)
-        disk.Delete(words[1])
-        c.SaveDisk(image,disk)
-    elif command == "dosrun":
-        Need(words,1,999,"dosrun <program> [files ...]")
-        name,extension = os.path.splitext(os.path.basename(words[0]))
-        if extension.lower() not in (".com",".exe",".bat"):
-            raise ControlError("DOS runs .COM, .EXE and .BAT files")
-        disk = dosdisk.DosDisk.New()
-        for file in words:
-            disk.Put(os.path.basename(file),open(file,"rb").read())
-        link.Command("UNMOUNT",1)                                             # (What was in it is written back.)
-        image = RUN_DISK if link.serial is None else "mindset/" + RUN_DISK    # (With the board's other disks.)
-        c.SaveDisk(image,disk)
-        link.Command("MOUNT",1,Name(image))
-        c.Type("b:{0}\\n".format(name.lower()))
-    elif command == "mouse":
-        Need(words,2,3,"mouse <dx> <dy> [l][r]")
-        held = words[2].lower() if len(words) > 2 else ""
-        try:
-            dx,dy = int(words[0]),int(words[1])
-        except ValueError:
-            raise ControlError("The distances are numbers")
-        link.Command("MOUSE","{0:X}".format(dx & 0xFFFF),"{0:X}".format(dy & 0xFFFF),
-                       "{0:X}".format((1 if "l" in held else 0) | (4 if "r" in held else 0)))
-    elif command == "time":
-        Need(words,0,1,"time [set]")
-        if words and words[0].lower() != "set":
-            raise ControlError("usage : time [set]")
-        reply = link.Command(*(["TIME","{0:X}".format(int(time.time()))] if words else ["TIME"])).split()
-        print("{0}-{1}-{2} {3}:{4}:{5}".format(*reply) if len(reply) == 6 else "The time isn't known")
+        storage.MakePath(words[0] + "/x")
     elif command == "roms":
         Need(words,0,1,"roms [local dir]")
-        source = words[0] if words else os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/mindset")
-        if not os.path.isdir(source) or not os.listdir(source): raise ControlError("There are none in {0} : see documents/roms.md".format(source))
-        for name in ("/roms","/roms/mindset"):
-            if (name.split("/")[-1],True) not in [ (n,d) for n,d,_ in storage.List(name.rsplit("/",1)[0] or "/") ]: storage.MakeDirectory(name)
-        for name in sorted(os.listdir(source)):
-            data = open(os.path.join(source,name),"rb").read()
-            storage.WriteAll("/roms/mindset/" + name,data,Progress(name,len(data)))
-            print("/roms/mindset/{0} : {1} bytes".format(name,len(data)))
+        local = words[0] if words else os.path.join(os.path.dirname(os.path.abspath(__file__)),"..","..","build","roms","plus4")
+        for name in sorted(os.listdir(local)):
+            if name.endswith(".bin"):
+                Put(storage,os.path.join(local,name),"roms/plus4/")
+    elif command in ("start","dostart"):
+        Need(words,1,1,command + " <file>")
+        name = words[0] if command == "start" else Put(storage,words[0],"run/")
+        link.Command("START",Name(name))
+    elif command == "new":
+        Need(words,1,3,"new <image> [name] [id]")
+        link.Command("NEWDISK",Name(words[0]),Name((words + ["DISK"])[1].upper()),Name((words + ["","","01"])[2 if len(words) == 3 else -1].upper()))
+    elif command == "mount":
+        Need(words,1,2,"mount [drive] <image>")
+        c.Mount(words[0] if len(words) == 2 else 8,words[-1])
+    elif command == "umount":
+        Need(words,0,1,"umount [drive]")
+        link.Command("UNMOUNT",DriveNumber(words[0] if words else 8))
+    elif command == "disks":
+        for drive in DRIVES:
+            print("{0:>2} : {1}".format(drive,c.Disk(drive)))
+    elif command in ("tape","cart"):
+        Need(words,0,1,command + " [file]")
+        link.Command(command.upper(),*[Name(w) for w in words])
     elif command == "type":
-        Need(words,1,999,"type <text>")
-        c.Type(" ".join(words),args.timeout)
-    elif command == "reset":
-        link.Command("RESET")
-    elif command == "pause":
-        link.Command("PAUSE")
-    elif command == "resume":
-        link.Command("RESUME")
+        Need(words,1,999," type <text>")
+        c.Type(" ".join(words).replace("\\n","\n"))
+    elif command == "key":
+        Need(words,1,999,"key <keys> ...")
+        for keys in words:
+            PressKeys(link,keys,0.1)
+            time.sleep(0.1)
+    elif command == "joy":
+        Need(words,1,2,"joy <port> [u][d][l][r][f]")
+        link.Command("JOY",int(words[0]),"{0:X}".format(sum(1 << "udlrf".index(ch) for ch in (words + [""])[1].lower())))
+    elif command == "screen":
+        print("\n".join(c.Screen()))
+    elif command == "menu":
+        menu = c.Menu()
+        print("It is shut" if menu is None else "\n".join((">" if i == menu[1] else " ") + l for i,l in enumerate(menu[0])))
+    elif command == "shot":
+        Need(words,0,1,"shot [local]")
+        name = words[0] if words else "shot.png"
+        SavePNG(name,Picture(link))
+        print(name)
     elif command == "run":
         Need(words,1,1,"run <frames>")
-        link.Command("RUN","{0:X}".format(Number(words[0])))
+        link.Command("RUN","{0:X}".format(int(words[0])))
         WaitFrames(link,args.timeout)
     elif command == "status":
-        status = link.Command("STATUS").split()
-        print("{0}, frame {1}{2}{3}".format("paused" if status[0] == "1" else "running",int(status[2],16),
-              ", {0} to run".format(int(status[1],16)) if int(status[1],16) else "",", using a disk" if status[4] == "1" else ""))
+        paused,left,frames,typing,stopped,starting = link.Command("STATUS").split()
+        print("{0}, {1} frames run".format("In the debugger" if stopped == "1" else "Paused" if paused == "1" else "Running",int(frames,16)))
+    elif command == "break":
+        Need(words,0,1,"break [address]")
+        link.Command("BREAK",*["{0:X}".format(Number(w)) for w in words])
     elif command == "regs":
-        names = "AX BX CX DX SI DI BP SP CS DS ES SS IP FLAGS".split()
-        for setting in words:
-            if "=" not in setting:
-                raise ControlError("usage : regs [reg=value ...]")
-            reg,value = setting.split("=",1)
-            link.Command("SETREG",reg.upper(),"{0:X}".format(Number(value)))
-        values = link.Command("REGS").split()
-        for i in range(0,14,8):
-            print("  ".join("{0}={1}".format(n,v) for n,v in zip(names[i:i+8],values[i:i+8])))
-    elif command == "peek":
-        Need(words,1,2,"peek <address> [count]")
+        for word in words:
+            name,_,value = word.partition("=")
+            link.Command("SETREG",name.upper(),"{0:X}".format(Number(value)))
+        r = c.Registers()
+        print("  ".join("{0} {1:0{2}X}".format(n,r[n],4 if n == "PC" else 2) for n in r))
+    elif command in ("peek","peekram"):
+        Need(words,1,2,command + " <address> [count]")
         address = Number(words[0])
-        count = Number(words[1]) if len(words) > 1 else 0x40
-        data = b""
-        while len(data) < count:
-            n = min(CHUNK,count - len(data))
-            data += bytes.fromhex(link.Command("PEEK","{0:X}".format(address + len(data)),"{0:X}".format(n)))
+        data = c.Peek(address,Number(words[1]) if len(words) > 1 else 0x80,command == "peekram")
         for i in range(0,len(data),16):
             row = data[i:i+16]
-            text = "".join(chr(b) if 0x20 <= b < 0x7F else "." for b in row)
-            print("{0:05X}  {1:<48} {2}".format((address + i) & 0xFFFFF," ".join("{0:02X}".format(b) for b in row),text))
-    elif command == "poke":
-        Need(words,2,999,"poke <address> <byte> ...")
-        data = bytes(Number(w) & 0xFF for w in words[1:])
-        link.Command("POKE","{0:X}".format(Number(words[0])),Hex(data))
+            print("{0:04X}  {1:<48} {2}".format((address + i) & 0xFFFF," ".join("{0:02X}".format(b) for b in row),
+                  "".join(chr(b) if 32 <= b < 127 else "." for b in row)))
+    elif command in ("poke","pokeram"):
+        Need(words,2,999,command + " <address> <byte> ...")
+        c.Poke(Number(words[0]),bytes(Number(w) for w in words[1:]),command == "pokeram")
+    elif command == "turbo":
+        Need(words,0,1,"turbo [0 or 1]")
+        print("On" if link.Command("TURBO",*words) == "1" else "Off")
     elif command == "speed":
         Need(words,0,1,"speed [n]")
-        reply = link.Command("SPEED",*(["{0:X}".format(int(words[0]))] if words else []))
-        n = int(reply,16)
-        print("flat out" if n == 0 else "{0} times".format(n))
+        speed = int(link.Command("SPEED",*["{0:X}".format(int(w)) for w in words]),16)
+        print("Flat out" if speed == 0 else "{0} times real speed".format(speed))
     elif command == "bench":
         Need(words,0,1,"bench [seconds]")
         Measure(link,float(words[0]) if words else 10,0,False)
     elif command == "cores":
         Need(words,0,2,"cores [seconds] [speed]")
         Measure(link,float(words[0]) if words else 10,int(words[1]) if len(words) > 1 else 1,True)
-    elif command == "key":
-        Need(words,1,999,"key <keys> ...")
-        for keys in words:
-            PressKeys(link,keys,0.08)
-            time.sleep(0.04)
-    elif command == "menu":
-        Need(words,0,0,"menu")
-        reply = link.Command("MENU").split()
-        text = bytes.fromhex(reply[1]).decode("latin-1") if reply else ""
-        for row in range(0,len(text),40):
-            print((">" if row // 40 == int(reply[0],16) else " ") + text[row:row+40].rstrip())
-        if not reply:
-            print("It is shut")
-    elif command == "shot":
-        Need(words,0,1,"shot [local]")
-        local = words[0] if words else "shot.png"
-        rows = Picture(link)
-        if local.lower().endswith(".ppm"):
-            open(local,"wb").write(b"P6\n1280 720\n255\n" + b"".join(rows))
-        else:
-            SavePNG(local,rows)
-        print(local)
     else:
-        raise ControlError("Unknown command {0} (-h for the commands)".format(command))
+        raise ControlError("No command {0} : run with no arguments for the list".format(command))
 
 if __name__ == "__main__":
     try:
         sys.exit(Main())
-    except ControlError as e:
-        print("Error :",e,file = sys.stderr)
-        sys.exit(1)
-    except (FileNotFoundError,PermissionError) as e:
-        print("Error :",e,file = sys.stderr)
+    except (ControlError,OSError,ValueError) as e:
+        print("control.py :",e,file = sys.stderr)
         sys.exit(1)

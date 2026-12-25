@@ -97,7 +97,8 @@ typedef struct _ted {
 } TED;
 
 extern TED ted;
-extern const uint32_t tedPalette[128];                                              // 0xRRGGBB : luminance << 4 | hue
+extern uint32_t tedPalette[128];                                                    // 0xRRGGBB : luminance << 4 | hue
+void TEDMakePalette(void);
 
 // The machine calls these.
 void TEDReset(bool pal);
