@@ -2,55 +2,29 @@
 # *******************************************************************************************
 #
 #       Name :      system.make
-#       Purpose :   The host : its operating system, its tools and the board's port
-#       Date :      13th December 2026
+#       Purpose :   Top level make include
+#       Date :      11th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
-# *******************************************************************************************
-#
-#       Included first by every application's Makefile. Any of the settings below can be
-#       given on the command line or in the environment instead (make upload PORT=/dev/ttyACM1).
-#
-# *******************************************************************************************
 
-ENVDIR := $(dir $(realpath $(lastword $(MAKEFILE_LIST))))
-SOURCEDIR := $(realpath $(ENVDIR)..)/
-ROOTDIR := $(realpath $(SOURCEDIR)..)/
+# Operating system detection
+UNAME_S := $(shell uname -s)
+
+ifeq ($(UNAME_S),Linux)
+    OS_NAME := linux
+    BACKSLASH := 0
+endif
+
+ifeq ($(UNAME_S),Darwin)
+    OS_NAME := macOS
+    BACKSLASH := 0
+endif
 
 ifeq ($(OS),Windows_NT)
-HOST := windows
-else
-HOST := $(shell uname -s | tr A-Z a-z)
+    OS_NAME := Windows
+    BACKSLASH := 1
 endif
 
-PYTHON ?= python3
-PIO ?= pio
-CMAKE ?= cmake
-
-ifeq ($(HOST),darwin)
-PORT ?= $(firstword $(wildcard /dev/cu.usbmodem*))
-else ifeq ($(HOST),windows)
-PORT ?= COM3
-else
-PORT ?= /dev/ttyACM0
-endif
-SERIAL_MONITOR ?= $(PIO) device monitor --port $(PORT) --baud 115200
-
-#
-#       On Windows (MSYS2) CMake and PlatformIO want C:/... paths, not /c/..., and the PC
-#       version is an .exe.
-#
-ifeq ($(HOST),windows)
-NATIVEPATH = $(shell cygpath -m $(1))
-CMAKEGENERATOR = -G "MSYS Makefiles"
-EXE = .exe
-else
-NATIVEPATH = $(1)
-CMAKEGENERATOR =
-EXE =
-endif
-
-ifndef VERBOSE
-.SILENT:
-endif
+ROOTDIR =  $(dir $(realpath $(lastword $(MAKEFILE_LIST))))../
+include $(ROOTDIR)environment/common.$(OS_NAME).make

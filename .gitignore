@@ -1,25 +1,59 @@
+# *******************************************************************************************
 #
-#       Made by building, never kept : the PC executables and downloads (build/), each
-#       application's build, and what the ESP-IDF build makes in the board project.
+#       Files that are made by building, or by tools, and are never committed.
+#
+# *******************************************************************************************
+
+#
+#       Build output : each application's build directory (board and runtime builds), and
+#       the top level build directory the runtime executables are copied to.
 #
 build/
-source/apps/*/build/
-source/environment/board/.pio/
-source/environment/board/managed_components/
-source/environment/board/dependencies.lock
-source/environment/board/sdkconfig.*
-!source/environment/board/sdkconfig.defaults
 #
-#       The PC's stand in for the SD card, for "make run".
+#       PlatformIO and ESP-IDF : PlatformIO's working directory, the sdkconfig ESP-IDF
+#       writes from sdkconfig.defaults (sdkconfig.p4 in environment/board), and the
+#       component manager's downloads and lock file. sdkconfig.defaults is the source.
 #
-source/storage/
+.pio/
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+dependencies.lock
+managed_components/
 #
-#       Python, editors and operating systems.
+#       Compiled files, wherever they end up.
+#
+*.o
+*.a
+*.d
+*.elf
+*.map
+*.dis
+#
+#       Python.
 #
 __pycache__/
 *.pyc
+#
+#       Editors and operating systems.
+#
 .vscode/
 .idea/
 *.swp
 *~
 .DS_Store
+Thumbs.db
+#
+#       The PC version's SD card.
+#
+source/runtime/storage/
+#
+#       The ROMs, and others' documents, are not free to publish (documents/roms.md, development/sources.md).
+#
+documents/reference/
+downloads/
+#
+#       The PC version's SD card, with the programs.
+#
+disks/
+software/

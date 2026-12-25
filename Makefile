@@ -2,63 +2,35 @@
 # *******************************************************************************************
 #
 #       Name :      Makefile
-#       Purpose :   Top level : builds one application, or all of them
-#       Date :      13th December 2026
+#       Purpose :   Top level makefile : builds or cleans every application and test
+#       Date :      11th December 2026
 #       Author :    Paul Robson (paul@robsons.org.uk) and claude.ai
 #
 # *******************************************************************************************
 # *******************************************************************************************
 #
-#       One application (APP=<name>, c264 if not given) :
-#
-#           make                the PC version (SDL3), as build/<app>
-#           make board          the board version (ESP32-P4-PC), compiled only
-#           make upload         the board version, compiled and flashed
-#           make serial         the board's log
-#
-#       Every application in source/apps :
-#
-#           make pcs            the PC versions
-#           make boards         the board versions
-#           make clean          remove every build (not the downloads in build/)
-#           make list           the applications
-#
-#       Tests :
-#
-#           make test           the CPU tests (downloaded once, into build/), then the machine's
+#		make / make build 	compile every app for the board
+#		make clean 			remove every app's build directory
+#		make list 			show the apps that will be processed
+#		make emulators		build every app for the PC (SDL3), into build/<app>
 #
 # *******************************************************************************************
 
-APPS := $(sort $(patsubst source/apps/%/Makefile,%,$(wildcard source/apps/*/Makefile)))
-APP ?= c264
+APPS := $(patsubst %/Makefile,%,source/plus4/Makefile $(wildcard source/tests/*/Makefile))
 
-.PHONY: pc board upload serial pcs boards clean list test
+.PHONY: build compile clean list emulators
 
-pc:
-	$(MAKE) -C source/apps/$(APP) pc
-
-board:
-	$(MAKE) -C source/apps/$(APP) board
-
-upload:
-	$(MAKE) -C source/apps/$(APP) upload
-
-serial:
-	$(MAKE) -C source/apps/$(APP) serial
-
-pcs boards:
+build compile clean:
 	@for app in $(APPS); do \
-		echo "==== $$app ====" ; \
-		$(MAKE) -C source/apps/$$app $(patsubst %s,%,$@) || exit 1 ; \
+		echo "==== $$app : $@ ====" ; \
+		$(MAKE) -C $$app $(if $(filter build,$@),compile,$@) || exit 1; \
 	done
 
-clean:
-	@for app in $(APPS); do $(MAKE) -C source/apps/$$app clean ; rm -f build/$$app build/$$app.exe ; done
+emulators:
+	@for app in $(APPS); do \
+		echo "==== $$app : emulator ====" ; \
+		$(MAKE) -C $$app emulator || exit 1; \
+	done
 
 list:
-	@for app in $(APPS); do echo $$app ; done
-
-test:
-	$(MAKE) -C source/library/cpu7501/test
-	$(MAKE) pc APP=c264
-	python3 source/apps/c264/test/machine.py build/c264
+	@for app in $(APPS); do echo $$app; done

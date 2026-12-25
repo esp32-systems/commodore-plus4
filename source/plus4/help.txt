@@ -1,0 +1,23 @@
+  -load <file>       start a program, disk, tape or cartridge (.prg .d64 .d71 .d81 .tap .crt ...)
+  -8 -9 -10 -11 <what>   what is in that drive : a disk image, or a directory
+  -tape <file>       a tape in the datasette, with PLAY pressed
+  -cart <file>       a cartridge
+  -pal -ntsc         50Hz, or 60Hz
+  -64k -256k         without, or with, the Hannes 256K
+  -turbo -noturbo    the CPU as fast as there is time for, or its own speed
+  -keyjoy <n>        the numeric keypad is joystick 1 or 2 ; 0 for numbers
+  -type <text>       type this once BASIC is ready. \n is RETURN
+  -speed <n>         run at n times the speed, 1-16 ; 0, or max, is flat out
+  -frames <n>        run for n frames, then close
+  -screenshot <file> save the display (a PPM file on the PC) when it closes
+  -dump <file>       save the 64K that the CPU sees when it closes, then its registers
+  -wav <file>        record the sound (16 bit, mono, 48kHz)
+  -break <address>   stop in the debugger when the CPU gets there (hex)
+  -noconfig          ignore plus4.cfg, the settings
+
+Files are on the storage. Print Screen (or F12) is the menu, Scroll Lock the debugger, F11 the
+next disk of a swap list, Ctrl-F12 the turbo CPU, and Ctrl-Escape restarts it.
+
+Its ROMs go in roms/plus4 on the storage : see documents/roms.md.
+
+Example : plus4 -storage disks -load games/game.d64
