@@ -1,44 +1,34 @@
-# ted-computer
+# commodore-plus4
 
-An emulator of the Commodore 264, the machine sold as the Plus/4, for a PC with SDL3 and the
-Olimex ESP32-P4-PC board. [The plan](documents/plan.md) says what is being built, and
-[the status](documents/status.md) how far it has got.
+### Commodore Plus/4 emulation on the ESP32-P4-PC board
 
-## Building
+This is an emulator of the Commodore Plus/4, of 1984, for the Olimex ESP32-P4-PC (HDMI, USB keyboard and gamepads, SD card) and, with the same code, for a PC. Its ROMs aren't here : `documents/roms.md` says which they are, and where they go.
 
-On a PC you need CMake, a C compiler and SDL3 ; for the board, PlatformIO (`pio`).
-
-| Command | Does |
-| --- | --- |
-| `make` | The PC version, as `build/c264` |
-| `make test` | The CPU's tests (downloaded once into `build/`), then the machine's |
-| `make board` | The board version, compiled |
-| `make upload` | The same, and flashed (`PORT=` the board's port, `/dev/ttyACM0` if not given) |
-| `make serial` | The board's log |
-
-## Running
+| | |
+| :-: | --- |
+| **Programs** | `.prg`, disks (D64, D71, D81), tapes and cartridges start from the menu. |
+| **The picture and sound** | The TED's, a line at a time, PAL or NTSC. |
+| **Memory** | 64K, or the Hannes 256K. |
+| **The menu (Print Screen)** | Drives, tape, cartridge, speed and joysticks. |
+| **The debugger (Scroll Lock)** | Registers, code, the TED and memory. |
 
 ```
-build/c264 "software/games/Bruce Lee Anniversary Edition.prg"
+make -C source/plus4 run         on the PC
+make -C source/plus4 upload      on the board
 ```
 
-A program, disk, tape or cartridge named is started. It is PAL ; `-ntsc` for NTSC. `-disk`
-(and `-disk9` to `-disk11`) puts a disk image or a directory in a drive. `-help` lists the
-rest. **F12** is the menu, to choose files and settings. [Loading and running things](documents/loading.md) explains each type of file.
-**F10** is the debugger, and `source/scripts/control.py` works the emulator, on the board or the PC, from
-a PC : see [debugging](documents/debugging.md).
+## Documents
 
-The drives are SD2IECs : they read and write directories and D64, D71 and D81 images, but
-don't run programs' own 1541 code.
-
-## The layout
-
-| Directory | What |
+| In `documents/` | |
 | --- | --- |
-| `source/apps/c264` | The emulator : options, main loop, ROMs ; its tests |
-| `source/library` | The platform (`system`, `display`, `input`, `sound`, `storage`) and the emulation (`cpu7501`, `ted`, `c264` the machine, `drive`, `tape`, `ui` the menu, settings, debugger and control from the PC) |
-| `source/environment` | The builds, for the PC and the board |
-| `source/roms` | The ROMs, from VICE 3.10's `data/PLUS4` |
-| `source/scripts` | Tools |
-| `documents` | The plan, the status, and the library's documentation |
-| `software` | Software to test with |
+| `install.md` | Putting a ready made version on the board, or on Windows |
+| `roms.md` | The ROMs it needs, and where they go |
+| `usage.md` | Building and using it : options, keys, menu, disks, `control.py` |
+| `limits.md` | What it doesn't do, and its speed |
+| `enhancements.md` | What it has that a real one doesn't |
+| `validation.md` | Programs that were tried |
+| `todo.md` | What is left to do |
+| `components/` | A page for some of the parts |
+| `development/` | For working on it. Start with `aistatus.md` |
+
+It is under the MIT licence (`LICENSE`), with some parts by others (`NOTICE`).

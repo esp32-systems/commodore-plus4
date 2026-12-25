@@ -1,6 +1,8 @@
 # Commodore 264 emulator : status
 
-Kept up to date with each stage of [plan.md](plan.md). Last changed 15th December 2026.
+From 15th December 2026, before the reference design : its paths, keys and options have changed. `../usage.md` has those of now.
+
+Kept up to date with each stage of [plan.md](plans.md). Last changed 15th December 2026.
 
 | Stage | State |
 | --- | --- |
@@ -10,7 +12,7 @@ Kept up to date with each stage of [plan.md](plan.md). Last changed 15th Decembe
 | 3. The Hannes 256K | **Done** |
 | 4. The software, and the TED's accuracy | **Done** |
 | 5. The menu and settings | **Done** on the PC. On the board the menu works, and keeps what is chosen, but each type of file hasn't been tried |
-| 6. The debugger, and control from the PC | **Done** : [how to use them](debugging.md) |
+| 6. The debugger, and control from the PC | **Done** : [how to use them](../usage.md) |
 | 7. The board | Started : it runs, and boots to READY. with time to spare |
 | 8. Documents | Not started (the README is up to date) |
 

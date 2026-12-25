@@ -1,5 +1,7 @@
 # Commodore 264 emulator : plan
 
+From 15th December 2026, before the reference design : its paths, keys and options have changed. `../usage.md` has those of now.
+
 ## Goal
 
 Emulate the Commodore 264 (the machine sold as the Plus/4 : a 7501 CPU, the TED 7360, 64K,
@@ -9,7 +11,7 @@ from disk, tape, cartridge and program files, on two targets from one set of cod
 - the PC (Linux first ; SDL3) ;
 - the Olimex ESP32-P4-PC board (HDMI, USB keyboard and gamepads, microSD card).
 
-How far it has got is in [status.md](status.md), which is kept up to date with each stage.
+How far it has got is in [status.md](history.md), which is kept up to date with each stage.
 
 A stage's heading ends in (done) when it is.
 
