@@ -386,12 +386,12 @@ static void _Open(void) {
 static void _Close(void) {
     if (!open) return;
     open = browsing = false;
-    if (settingsChanged && !SETSave()) LOG("Can't save the settings");
-    settingsChanged = false;
     DSPGetFrameBuffer();
     DSPFillRect(BOX_X,BOX_Y,BOX_WIDTH,BOX_HEIGHT,0);                                // (The picture may not cover it.)
     DSPFlush(BOX_Y,BOX_HEIGHT);
     if (wanted.pal != MCHConfig()->pal || wanted.hannes != MCHConfig()->hannes) MCHConfigure(&wanted);
+    if (settingsChanged && !SETSave()) LOG("Can't save the settings");
+    settingsChanged = false;
     MCHIgnoreKeys();MCHStartClock();
     TEDRedraw();
 }
