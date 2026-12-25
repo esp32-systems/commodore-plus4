@@ -108,26 +108,12 @@ Each ends with something seen working, recorded in `status.md`.
 - F10 : registers, disassembly, memory, the TED's state, a breakpoint, step, step over.
 - `scripts/control.py` : files, disks, typing, the screen, memory, registers, pictures.
 
-### 7. TED-X
-
-- [ted-x.md](ted-x.md) says how it works : the TED's own five modes at twice the width (80 column
-  text, 640 x 200, and 320 x 200 in 4 colours), from the computer's own memory, hidden until
-  unlocked. It costs CPU time. After the debugger, as it will be needed.
-- In this order, each with a test : the unlock and XID ; the fetches and the CPU's
-  cycles ; text and its cursor ; the other
-  two text modes ; bitmap ; multicolour bitmap ; scrolling and splits.
-- `source/demos/tedx` : a demonstration of each, and `scripts/tedx.py`, which turns a .png into
-  either bitmap. The debugger shows the TED-X registers.
-- What turns out wrong in the specification is changed there.
-- Done when : the demonstrations run on the PC and at full speed on the board, and everything in
-  `software/` runs as it did, with TED-X fitted.
-
-### 8. The board
+### 7. The board
 
 - It compiles at every stage ; then run, measured and tuned : hot code in internal RAM, the
   second core for drawing.
 
-### 9. Documents
+### 8. Documents
 
 - README, getting started, and one for each part of the library.
 

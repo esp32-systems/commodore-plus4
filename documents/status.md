@@ -11,9 +11,8 @@ Kept up to date with each stage of [plan.md](plan.md). Last changed 15th Decembe
 | 4. The software, and the TED's accuracy | **Done** |
 | 5. The menu and settings | **Done** on the PC. On the board the menu works, and keeps what is chosen, but each type of file hasn't been tried |
 | 6. The debugger, and control from the PC | **Done** : [how to use them](debugging.md) |
-| 7. TED-X | Not started : [specified](ted-x.md) |
-| 8. The board | Started : it runs, and boots to READY. with time to spare |
-| 9. Documents | Not started (the README is up to date) |
+| 7. The board | Started : it runs, and boots to READY. with time to spare |
+| 8. Documents | Not started (the README is up to date) |
 
 ## Tests
 
