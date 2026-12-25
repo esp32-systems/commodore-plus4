@@ -235,6 +235,7 @@ static int _Disassembler(void) {
  * @return     0 if it passed, 1 if not, 2 if it couldn't be run
  */
 int main(int argc,char *argv[]) {
+    CPUMakeCycles();
     if (argc >= 4 && strcmp(argv[1],"klaus") == 0) {
         return _Klaus(argv[2],(unsigned)strtoul(argv[3],NULL,16));
     }

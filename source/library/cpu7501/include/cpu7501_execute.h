@@ -205,6 +205,7 @@ void CPUStopExecution(void) {
  *             from the vector at $FFFC.
  */
 void CPUReset(void) {
+    CPUMakeCycles();
     CPU_LOCALS
     cpu.s = 0xFD;
     cpu.p = CPU_FLAG_I | CPU_FLAG_U;

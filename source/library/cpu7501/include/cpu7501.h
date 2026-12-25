@@ -55,4 +55,5 @@ void CPUStopExecution(void);                                                    
 #define CPU_DISASSEMBLY (16)                                                        // Room for an instruction's text
 int CPUDisassemble(uint16_t address,const uint8_t *bytes,char *text);               // An instruction as text, and its length
 
-extern const uint8_t cpu7501Cycles[256];                                            // Each opcode's cycles, without extras.
+extern uint8_t cpu7501Cycles[256];                                                  // Each opcode's cycles, without extras.
+void CPUMakeCycles(void);                                                           // Works them out
