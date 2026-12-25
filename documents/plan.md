@@ -108,21 +108,7 @@ Each ends with something seen working, recorded in `status.md`.
 - F10 : registers, disassembly, memory, the TED's state, a breakpoint, step, step over.
 - `scripts/control.py` : files, disks, typing, the screen, memory, registers, pictures.
 
-### 7. Solder's SID Card
-
-- A SID at **$FD40** (registers to $FD5D), or at **$FE80** (to $FE9D) instead, as the real
-  card's address is chosen. `-sid`, `-sid fe80`, the menu and `C264.CFG` ; off if not asked for.
-- The SID itself from `/aux/claude/c65-emulator`'s `library/sid` : a 6581, run from
-  the C64's clock (985248 Hz). Its sound is mixed with the TED's. It does no volume register
-  digis yet, and is worked out a sample at a time : an 8580 and the TED's clock, which VICE
-  also has, could follow.
-- The card's joystick port at $FD80 ($FD80-$FD8F). Not the Digiblaster (`Later`).
-- Checked against VICE's `plus4-sidcart.c` and `xplus4 -sidcart`.
-- Done when : a program that plays through the SID sounds as it does in VICE at both
-  addresses, its frequencies are right in a `-wav`, writes go nowhere when the card is off, and
-  the board still keeps up (the SID's cost is measured).
-
-### 8. TED-X
+### 7. TED-X
 
 - [ted-x.md](ted-x.md) says how it works : the TED's own five modes at twice the width (80 column
   text, 640 x 200, and 320 x 200 in 4 colours), from the computer's own memory, hidden until
@@ -136,12 +122,12 @@ Each ends with something seen working, recorded in `status.md`.
 - Done when : the demonstrations run on the PC and at full speed on the board, and everything in
   `software/` runs as it did, with TED-X fitted.
 
-### 9. The board
+### 8. The board
 
 - It compiles at every stage ; then run, measured and tuned : hot code in internal RAM, the
   second core for drawing.
 
-### 10. Documents
+### 9. Documents
 
 - README, getting started, and one for each part of the library.
 
