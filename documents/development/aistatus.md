@@ -1,5 +1,7 @@
 # AI status
 
+**Version 1.0 is released**, and its own files were tried on Linux, Windows (Wine) and the board, where it keeps to full speed (25th December 2026).
+
 Read this first. It is for whoever picks the project up.
 
 ## What it is
