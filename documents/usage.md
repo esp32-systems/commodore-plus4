@@ -23,7 +23,7 @@ In `source/plus4` :
 | `.tap` | A tape | Put in with PLAY pressed, then `LOAD"",1,1` and `RUN`, or `SYS` |
 | `.crt` `.bin` `.rom` | A cartridge | Plugged in, then power on. One in two files, `name (Low ROM).crt` and `name (High ROM).crt`, is plugged in whole |
 
-It runs flat out until the program has started, and while a tape turns. Some cartridges start from a function key, and say so.
+It runs flat out until the program has started, and while a tape is being read. Some cartridges start from a function key, and say so.
 
 ## The PC version
 
@@ -72,6 +72,7 @@ The arrows move and change, RETURN chooses, and ESC goes back.
 | Drive 8 to Drive 11 | A disk image, or a folder |
 | Load and run the tape | The one that is in, or if there is none it asks for a file |
 | Tape, PLAY, Rewind | |
+| Tapes load | "Fast" gives LOAD what it wants at once, and is as fast as it can be for a game with its own loader. "Real" is as slow as one |
 | Cartridge | |
 | PAL or NTSC, Memory | |
 | CPU | Normal, or turbo : only the CPU is faster. Games that count cycles run too fast |

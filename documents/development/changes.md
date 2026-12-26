@@ -4,6 +4,8 @@ What has changed, newest first.
 
 ## 26th December 2026 : since version 1.0
 
+- **LOAD from a tape takes seconds**, as the kernal is given its blocks straight from the `.tap`. "Tapes load" in the menu has "Real" too.
+- With PLAY down and nothing loading, the tape no longer runs on flat out.
 - **"Load and run the tape" in the menu** runs the one that is in, and only asks for one if there is none.
 - `flash.py` looks for the release where it is : `esp32-systems/commodore-plus4`.
 - **The first joystick can have both ports** ("First joystick" in the menu). If there is a second gamepad, each has its own.

@@ -6,6 +6,7 @@ What it doesn't do, and what differs. As of 25th December 2026.
 
 - **Programs that run their own code in a 1541.** An SD2IEC hasn't got one. Known ones are below.
 - Relative files, and DNP and G64 images.
+- LOAD from a tape takes seconds : the kernal is given its blocks at once (Lift, over 7 minutes on a real one : 6 seconds on the board). **A game with a tape loader of its own** (UWOL) only goes as fast as the board can, about twice real speed.
 - Writing tapes. The 1551 drive. The ACIA. Banked cartridges other than the Magic Cart.
 - The C16, C116 and 364.
 

@@ -49,6 +49,9 @@
 #include <string.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef RUNTIME
+#include "esp_heap_caps.h"
+#endif
 #include "common_module.h"
 #include "ted.h"
 #include "drive.h"
@@ -420,6 +423,53 @@ static bool _SerialTrap(uint16_t address,uint8_t *a) {
 }
 
 //
+//      Quick tapes : the kernal reads a header or a file's data at $E74B, which turns on the
+//      motor and calls $E364 to blank the screen. The SEI there is caught, and the block is
+//      taken straight from the .tap. It goes on at $E8A9, where a block has been read. Programs
+//      with loaders of their own don't come here.
+//
+#define TAPE_CALLER     (0xE75B)                                                    // The return address is this
+#define TAPE_DONE       (0xE8A9)
+#define MOST_BLOCK      (0x10001)
+
+/**
+ * @return     true if a block has been read : go on at TAPE_DONE, without the return address
+ */
+static bool _TapeTrap(uint8_t s) {
+    const int back = ram[0x100 + (uint8_t)(s + 1)] | (ram[0x100 + (uint8_t)(s + 2)] << 8);
+    if (readPage[0xE1] != kernalROM + 0x2100 || back != TAPE_CALLER || !TAPGetFast()) return false;
+    const bool hasType = (ram[0x7B0] & 0x80) != 0;                                  // Its first byte isn't kept with the rest.
+    const int start = ram[0x7C0] | (ram[0x7C1] << 8),size = 0x10000 - (ram[0x7C2] | (ram[0x7C3] << 8));
+    #ifdef RUNTIME
+    uint8_t *data = malloc(MOST_BLOCK);
+    #else
+    uint8_t *data = heap_caps_malloc(MOST_BLOCK,MALLOC_CAP_SPIRAM);
+    #endif
+    if (data == NULL) return false;
+    const bool ok = TAPReadBlock(data,MOST_BLOCK,size + hasType) != 0;
+    if (ok) {
+        const uint8_t *from = data + hasType;
+        const bool verify = (ram[0x93] & 0x80) != 0;
+        bool same = true;
+        for (int i = 0;i < size;i++) {
+            const uint16_t at = start + i;
+            uint8_t *page = writePage[at >> 8];
+            if (page == NULL) continue;                                             // (The chips : a file that long isn't a program.)
+            if (verify) same = same && page[at & 0xFF] == from[i]; else page[at & 0xFF] = from[i];
+        }
+        ram[0xB6] = start + size;ram[0xB7] = (start + size) >> 8;
+        ram[0x3F5] = ram[0x3F6] = 0;
+        ram[0xF8] = hasType ? data[0] : 0;
+        ram[0xB1] = same ? 0 : 1;                                                   // How many were wrong
+        ted.irqStatus |= TED_IRQ_RASTER;                                            // After a real load a frame's is always waiting,
+                                                                                    // and some tapes start from it (UWOL)
+        MCHUpdateIRQ();
+    }
+    free(data);
+    return ok;
+}
+
+//
 //      The CPU, with memory reached through the tables.
 //
 #define CPU_LOCALS          const uint8_t **pages = readPage;
@@ -433,6 +483,7 @@ static bool _SerialTrap(uint16_t address,uint8_t *a) {
                               else if ((a) >= 0x100) { _IOWrite(a,o,CPU_CYCLES);_IOWrite(a,d,CPU_CYCLES);pages = readPage; } else CPU_WRITE_ZP(a,d) }
 #define CPU_IRQ_READY()     (_IRQReady(CPU_CYCLES))
 #define CPU_SEI(address)    { if ((address) >= 0xE16A && (address) <= 0xE252 && _SerialTrap(address,&a)) { \
-                                  pc = 0xE1E7;flagC = 0;flagN = flagZ = a; } }
+                                  pc = 0xE1E7;flagC = 0;flagN = flagZ = a; } \
+                              else if ((address) == 0xE364 && _TapeTrap(s)) { pc = TAPE_DONE;s += 2; } }
 
 #include "cpu7501_execute.h"

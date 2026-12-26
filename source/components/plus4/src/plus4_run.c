@@ -42,7 +42,7 @@ static MCHSTATISTICS statistics;
 static FILE *recording = NULL;
 static uint32_t recorded = 0;                                                       // Samples
 
-static bool _FlatOut(void) { return speed == 0 || MCHStarting() || TAPTurning(); }
+static bool _FlatOut(void) { return speed == 0 || MCHStarting() || (TAPIsWanted() && TAPGetFast()); }
 
 void MCHStartClock(void) {
     SNDMute((paused && framesLeft == 0) || _FlatOut());
@@ -165,6 +165,7 @@ bool MCHUpdate(void) {
         nextTime += frameTime;
     }
     if (!MCHFrame()) { atBreakpoint = true;return false; }
+    TAPFrame();
     if (recording != NULL) _Record();
     const int took = (int)(COMClockMicroseconds() - now);
     statistics.busy += took;statistics.frames++;

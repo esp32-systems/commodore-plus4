@@ -20,6 +20,7 @@
 #include "menu.h"
 #include "plus4_module.h"
 #include "drive.h"
+#include "tape.h"
 #include "sound_module.h"
 #include "files_module.h"
 
@@ -54,6 +55,7 @@ static const struct {
     { "hertz",50,60,_GetHertz,_SetHertz },
     { "memory",64,256,_GetMemory,_SetMemory },
     { "turbo",0,1,_GetTurbo,_SetTurbo },
+    { "tapesfast",0,1,TAPGetFast,TAPSetFast },
     { "keypad",0,2,MCHKeyJoystick,MCHSetKeyJoystick },                              // Which joystick it is, 0 for none
     { "firstport",1,3,MCHFirstPort,MCHSetFirstPort },
     { "volume",0,100,SETGetVolume,SETSetVolume }

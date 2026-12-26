@@ -139,6 +139,8 @@ static void _Browse11(void) { _Browse(3); }
 static void _BrowseTape(void) { _Browse(TAPE); }
 static void _BrowseCartridge(void) { _Browse(CARTRIDGE); }
 
+static void _Fast(char *buffer,int size) { snprintf(buffer,size,"%s",TAPGetFast() ? "Fast" : "Real"); }
+static void _ChangeFast(int direction) { TAPSetFast(!TAPGetFast()); }
 static void _Play(char *buffer,int size) { snprintf(buffer,size,"%s",TAPPlayPressed() ? "Pressed" : "Not pressed"); }
 static void _ChangePlay(int direction) {
     if (TAPName()[0] == '\0') { _Say("There is no tape in");return; }
@@ -181,6 +183,7 @@ static const ITEM items[] = {
     { "Drive 11",_Disk11,NULL,_Browse11 },
     { "Tape",_TapeName,NULL,_BrowseTape },
     { "Load and run the tape",NULL,NULL,_StartTape },
+    { "Tapes load",_Fast,_ChangeFast,NULL },
     { "PLAY",_Play,_ChangePlay,NULL },
     { "Rewind",NULL,NULL,_Rewind },
     { "Cartridge",_Cartridge,NULL,_BrowseCartridge },
@@ -189,7 +192,6 @@ static const ITEM items[] = {
     { "Memory",_Memory,_ChangeMemory,NULL },
     { "CPU",_CPU,_ChangeCPU,NULL },
     { "Speed",_Speed,_ChangeSpeed,NULL },
-    { NULL,NULL,NULL,NULL },
     { "First joystick",_Pads,_ChangePads,NULL },
     { "Numeric keypad",_Keypad,_ChangeKeypad,NULL },
     { "Volume",_Volume,_ChangeVolume,NULL },

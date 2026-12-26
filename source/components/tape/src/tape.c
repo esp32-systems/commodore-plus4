@@ -32,6 +32,7 @@
 #include "files_module.h"
 #include "ted.h"
 #include "tape.h"
+#include "cbmtape.h"
 
 // A .tap has 20 bytes before its pulses : what it is, the version, the machine and the video.
 #define HEADER          (20)
@@ -112,10 +113,26 @@ bool TAPTurning(void) {
     return playing && motor && tape != NULL;
 }
 
+static bool fast = true;
+void TAPSetFast(int on) { fast = on != 0; }
+int TAPGetFast(void) { return fast; }
+
+//
+//      The kernal turns the motor on when PLAY is pressed, though nothing is loading. If it all
+//      went flat out then, the tape would be over in seconds. So it only does if the line is
+//      being read.
+//
+#define ENOUGH_READS    (50)                                                        // In a frame. The kernal's own interrupt has a few
+static int reads = 0;
+static bool wanted = false;
+void TAPFrame(void) { wanted = reads >= ENOUGH_READS;reads = 0; }
+bool TAPIsWanted(void) { return wanted && TAPTurning(); }
+
 /**
  * @brief      The read line.
  */
 bool TAPRead(uint64_t now) {
+    reads++;
     // A tape that isn't moving has a high line.
     if (!TAPTurning()) return true;
     // Flip the line for each half wave that has ended since last time.
@@ -167,6 +184,34 @@ void TAPPlay(bool pressed) {
  */
 bool TAPPlayPressed(void) {
     return playing;
+}
+
+static int32_t _NextWave(void) {
+    const uint32_t a = _NextHalf(),b = (a == 0) ? 0 : _NextHalf();
+    return (b == 0) ? 0 : a + b;
+}
+static long _Tell(void) { return position; }
+static void _Seek(long at) { STGSeek(tape,HEADER + at);position = at;secondHalf = 0; }
+
+/**
+ * @brief      Read the kernal's next block of this size at once, passing over any others.
+ *
+ * @param[out] to      Where to
+ * @param[in]  most    How much room there is
+ * @param[in]  wanted  How many bytes it has
+ *
+ * @return     How many bytes, or 0 if there isn't one, and the tape is where it was
+ */
+int TAPReadBlock(uint8_t *to,int most,int wanted) {
+    static const CBMTAPE waves = { _NextWave,_Tell,_Seek,145,290,550 };             // They are 1 : 2 : 4.
+    if (tape == NULL || !playing) return 0;
+    const long was = position;
+    int count;
+    secondHalf = 0;
+    do count = CBTReadBlock(&waves,to,most); while (count != 0 && count != wanted);
+    if (count == 0) { _Seek(was);return 0; }
+    stoppedWith = 0;flipAt = MCHTime() + MOTOR_START;
+    return count;
 }
 
 /**
