@@ -45,7 +45,7 @@ PROGRAMS = [                                                                    
     ("demos/Plus 4 FLI.d64", 3000, 0x6E3EC1FA),
     ("256k/Dream World.d64", 4000, 0x836C01AB),
     ("256k/Taurin.d64", 3000, 0x8E6AFB65),
-    ("tapes/Mazy.tap", 4000, 0x229047B8),
+    ("tapes/Mazy.tap", 4000, 0xF95A14BA),
     ("tapes/Uwol.tap", 4000, 0x9781F0A8),
     ("cartridges/SpeedScript V3.5.rom", 1000, 0x746CA2B9),
     ("cartridges/Demon Attack (Low ROM).crt", 1500, 0x313946ED),
