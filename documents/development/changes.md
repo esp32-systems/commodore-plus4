@@ -2,6 +2,10 @@
 
 What has changed, newest first.
 
+## 26th December 2026 : version 1.2
+
+- **Relative files.** `OPEN2,8,2,"NAME,L,"+CHR$(50)` makes one with records of 50 bytes, and the drive's `P` command goes to a record. They work in `.d64`, `.d71` and `.d81` images, as the real drives have them, and in directories, as `.rel` files (a byte with the records' length, then the records).
+
 ## 26th December 2026 : version 1.1
 
 - **The board's green LED flashes while something loads.**
