@@ -2,7 +2,7 @@
 
 What has changed, newest first.
 
-## 26th December 2026 : since version 1.0
+## 26th December 2026 : version 1.1
 
 - **The board's green LED flashes while something loads.**
 - **LOAD from a tape takes seconds**, as the kernal is given its blocks straight from the `.tap`. "Tapes load" in the menu has "Real" too.
