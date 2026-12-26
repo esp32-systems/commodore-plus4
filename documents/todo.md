@@ -7,7 +7,3 @@ Outstanding work only. **When something is done, take it out of here.** As of 25
 - Compare the sound with VICE's.
 - Relative files.
 - Changing memory and registers in the debugger. `control.py` can.
-
-## For the owner
-
-- Listen to the sound, and play some games by hand.
