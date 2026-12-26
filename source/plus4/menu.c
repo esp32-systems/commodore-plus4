@@ -153,8 +153,8 @@ static void _Speed(char *buffer,int size) {
 }
 static void _ChangeSpeed(int direction) { MCHSetSpeed(MCHSpeed() == 1 ? 0 : 1); }
 
-static void _Pads(char *buffer,int size) { snprintf(buffer,size,"Port %d",MCHFirstPort()); }
-static void _ChangePads(int direction) { MCHSetFirstPort(3 - MCHFirstPort()); }
+static void _Pads(char *buffer,int size) { if (MCHFirstPort() == 3) snprintf(buffer,size,"Both ports"); else snprintf(buffer,size,"Port %d",MCHFirstPort()); }
+static void _ChangePads(int direction) { MCHSetFirstPort((MCHFirstPort() - 1 + direction + 3) % 3 + 1); }
 static void _Keypad(char *buffer,int size) {
     if (MCHKeyJoystick() == 0) snprintf(buffer,size,"Numbers"); else snprintf(buffer,size,"Joystick %d",MCHKeyJoystick());
 }
@@ -397,30 +397,21 @@ static void _Close(void) {
 }
 
 /**
- * @brief      A letter or digit, in the list : the next file that starts with it.
- */
-static void _FindEntry(uint8_t code) {
-    const char c = (code >= KEY_A && code <= KEY_Z) ? 'a' + code - KEY_A : (code == KEY_0) ? '0' : '1' + code - KEY_1;
-    for (int i = 1;i <= entryCount;i++) {
-        const int n = (entry + i) % entryCount;
-        if (tolower((unsigned char)entries[n].name[0]) == c) { entry = n;return; }
-    }
-}
-
-/**
  * @brief      A key, when the list of files is shown.
  */
 static void _BrowseKey(uint8_t code) {
-    if (code >= KEY_A && code <= KEY_0) _FindEntry(code);
     switch (code) {
         case KEY_UP:        entry--;break;
         case KEY_DOWN:      entry++;break;
         case KEY_PAGEUP:    entry -= LIST_ROWS;break;
         case KEY_PAGEDOWN:  entry += LIST_ROWS;break;
         case KEY_ENTER: case KEY_KPENTER: _ChooseEntry();break;
-        case KEY_HOME:      entry = 0;break;
-        case KEY_END:       entry = entryCount - 1;break;
         case KEY_ESC:       browsing = false;break;
+        default:
+            if (code >= KEY_A && code <= KEY_Z) for (int i = 1;i <= entryCount;i++) { // The first name with that letter, or the next
+                const int e = (entry + i) % entryCount;
+                if ((entries[e].name[0] | 0x20) == code - KEY_A + 'a') { entry = e;break; }
+            }
     }
     if (entry >= entryCount) entry = entryCount - 1;
     if (entry < 0) entry = 0;

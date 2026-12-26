@@ -58,7 +58,7 @@ void MCHSetJoystick(int port,uint8_t bits);                                     
 void MCHSetKeyJoystick(int port);                                                   // The numeric keypad is joystick 1, 2
 int MCHKeyJoystick(void);                                                           // or neither (0)
 
-void MCHSetFirstPort(int port);                                                     // Which joystick the first gamepad is, 1 or 2
+void MCHSetFirstPort(int port);                                                     // Which joystick the first gamepad is, 1, 2 or 3 for both
 int MCHFirstPort(void);
 void MCHIgnoreKeys(void);                                                           // Until every key is up, as they were for something else
 

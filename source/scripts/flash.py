@@ -17,7 +17,7 @@
 #
 import glob,os,shutil,subprocess,sys,tempfile
 
-REPOSITORY = "esp32-systems/plus4"
+REPOSITORY = "esp32-systems/commodore-plus4"
 NAME = "plus4-board"
 
 def Esptool():

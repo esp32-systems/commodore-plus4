@@ -55,7 +55,7 @@ static const struct {
     { "memory",64,256,_GetMemory,_SetMemory },
     { "turbo",0,1,_GetTurbo,_SetTurbo },
     { "keypad",0,2,MCHKeyJoystick,MCHSetKeyJoystick },                              // Which joystick it is, 0 for none
-    { "firstport",1,2,MCHFirstPort,MCHSetFirstPort },
+    { "firstport",1,3,MCHFirstPort,MCHSetFirstPort },
     { "volume",0,100,SETGetVolume,SETSetVolume }
 };
 

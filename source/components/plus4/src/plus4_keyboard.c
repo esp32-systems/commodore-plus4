@@ -84,7 +84,8 @@ static const struct { uint8_t pc,bits; } padMap[] = {                           
 };
 static int keyJoystick = 0;                                                         // Which one it is (0 : it's a keypad)
 
-static int firstPort = 1;                                                           // The first gamepad's
+#define BOTH_PORTS      (3)
+static int firstPort = 1;                                                           // The first gamepad's, or BOTH_PORTS : then it has both, if there is no second
 static bool ignoring = false;                                                       // The keys, until all are up
 static uint8_t rows[8];                                                             // Each row's keys down, a bit a column
 static uint8_t held[8];                                                             // Keys held by MCHSetKey()
@@ -110,7 +111,9 @@ void _MCHKeyboardScan(void) {
     }
     // Both joysticks : a gamepad each, then the keypad, then those held.
     for (int n = 0;n < 2;n++) {
-        const HIDGAMEPAD *pad = HIDReadGamepad(n == firstPort - 1 ? 0 : 1);
+        const HIDGAMEPAD *pad = HIDReadGamepad(1);
+        const bool isAlone = pad == NULL || !pad->connected;
+        if (firstPort == BOTH_PORTS ? (n == 0 || isAlone) : (n == firstPort - 1)) pad = HIDReadGamepad(0);
         uint8_t j = 0;
         if (pad != NULL && pad->connected) {
             if (pad->dy < 0) j |= 1;
@@ -217,7 +220,7 @@ int MCHKeyJoystick(void) {
     return keyJoystick;
 }
 
-void MCHSetFirstPort(int port) { firstPort = (port == 2) ? 2 : 1; }
+void MCHSetFirstPort(int port) { firstPort = (port >= 1 && port <= BOTH_PORTS) ? port : 1; }
 int MCHFirstPort(void) { return firstPort; }
 
 /**
