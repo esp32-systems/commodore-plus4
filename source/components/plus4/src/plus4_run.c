@@ -21,6 +21,7 @@
 #include <string.h>
 #include "common_module.h"
 #include "sound_module.h"
+#include "storage_module.h"
 #include "ted.h"
 #include "tape.h"
 #include "cpu7501.h"
@@ -166,6 +167,7 @@ bool MCHUpdate(void) {
     }
     if (!MCHFrame()) { atBreakpoint = true;return false; }
     TAPFrame();
+    if (TAPIsWanted()) STGLoading();                                                // (A disk or a file says so itself.)
     if (recording != NULL) _Record();
     const int took = (int)(COMClockMicroseconds() - now);
     statistics.busy += took;statistics.frames++;

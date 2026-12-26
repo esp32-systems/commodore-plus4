@@ -4,6 +4,7 @@ What has changed, newest first.
 
 ## 26th December 2026 : since version 1.0
 
+- **The board's green LED flashes while something loads.**
 - **LOAD from a tape takes seconds**, as the kernal is given its blocks straight from the `.tap`. "Tapes load" in the menu has "Real" too.
 - With PLAY down and nothing loading, the tape no longer runs on flat out.
 - **"Load and run the tape" in the menu** runs the one that is in, and only asks for one if there is none.

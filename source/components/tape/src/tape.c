@@ -29,6 +29,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "storage_module.h"
 #include "files_module.h"
 #include "ted.h"
 #include "tape.h"
@@ -205,6 +206,7 @@ static void _Seek(long at) { STGSeek(tape,HEADER + at);position = at;secondHalf 
 int TAPReadBlock(uint8_t *to,int most,int wanted) {
     static const CBMTAPE waves = { _NextWave,_Tell,_Seek,145,290,550 };             // They are 1 : 2 : 4.
     if (tape == NULL || !playing) return 0;
+    STGLoading();
     const long was = position;
     int count;
     secondHalf = 0;
