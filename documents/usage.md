@@ -70,6 +70,7 @@ The arrows move and change, RETURN chooses, and ESC goes back.
 | Start a program | Any file above : it powers on, and starts it |
 | Restart, Reset button | Power off and on ; the button, which keeps the memory |
 | Drive 8 to Drive 11 | A disk image, or a folder |
+| Load and run the tape | The one that is in, or if there is none it asks for a file |
 | Tape, PLAY, Rewind | |
 | Cartridge | |
 | PAL or NTSC, Memory | |

@@ -124,6 +124,14 @@ static void _TapeName(char *buffer,int size) { snprintf(buffer,size,"%s",TAPName
 static void _Cartridge(char *buffer,int size) { snprintf(buffer,size,"%s",MCHCartridge()[0] ? _Last(MCHCartridge()) : "None"); }
 
 static void _BrowseStart(void) { _Browse(START); }
+static void _Close(void);
+static void _StartTape(void) {                                                      // The tape that is in, or if there is none choose something
+    char name[FS_MAXFILENAMESIZE+1];
+    snprintf(name,sizeof(name),"%s",TAPName());
+    if (name[0] == '\0') { _BrowseStart();return; }
+    MCHRemoveCartridge();                                                           // (It would start instead.)
+    if (MCHStart(name)) _Close(); else _Say("It can't be used");
+}
 static void _Browse8(void) { _Browse(0); }
 static void _Browse9(void) { _Browse(1); }
 static void _Browse10(void) { _Browse(2); }
@@ -172,6 +180,7 @@ static const ITEM items[] = {
     { "Drive 10",_Disk10,NULL,_Browse10 },
     { "Drive 11",_Disk11,NULL,_Browse11 },
     { "Tape",_TapeName,NULL,_BrowseTape },
+    { "Load and run the tape",NULL,NULL,_StartTape },
     { "PLAY",_Play,_ChangePlay,NULL },
     { "Rewind",NULL,NULL,_Rewind },
     { "Cartridge",_Cartridge,NULL,_BrowseCartridge },

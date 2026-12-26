@@ -2,6 +2,13 @@
 
 What has changed, newest first.
 
+## 26th December 2026 : since version 1.0
+
+- **"Load and run the tape" in the menu** runs the one that is in, and only asks for one if there is none.
+- `flash.py` looks for the release where it is : `esp32-systems/commodore-plus4`.
+- **The first joystick can have both ports** ("First joystick" in the menu). If there is a second gamepad, each has its own.
+- **In a list of files, a letter goes to the first name that starts with it**, and again to the next. It replaces the digits, Home and End, which no other system had.
+
 ## 25th December 2026 : version 1.0
 
 - **Version 1.0 is released.**
