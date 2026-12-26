@@ -1,6 +1,6 @@
 # Validation
 
-What has been tried, from outside the project. "As VICE" is that the picture was put beside VICE 3.10's (`source/scripts/survey.py`) : most haven't been played, and the sound hasn't been compared.
+What has been tried, from outside the project. "As VICE" is that the picture was put beside VICE 3.10's (`source/scripts/survey.py`) : most haven't been played.
 
 | What | PC | What was seen |
 | --- | :---: | --- |
@@ -22,3 +22,7 @@ Those that don't run are in `limits.md`.
 ## Relative files
 
 `python3 source/tests/runtests.py relative`, on the PC, 26th December 2026. BASIC makes files in a directory and in each kind of image, with records of 33 to 254 bytes and up to 3000 of them, writes in any order, changes part of a record, reads them back, and copies them. Then a checker that uses nothing of the emulator's reads the image as the disk's format says : the chain, the side sectors, the 1581's super side sector, the block map, and every record. It wasn't compared with a real drive, or VICE.
+
+## The sound
+
+The same program, of eighteen sounds, was run here and in VICE 3.11, and what each made compared, on 26th December 2026 : both voices at five volumes, the two together, noise at three speeds, and values of 0, `$3FE` and `$3FF`. The pitches are the same, and so are the proportions between the levels (ours is three quarters as loud throughout). Above 10kHz ours is quieter, as each sample is the average of what the TED did in it. It hasn't been compared with a real one.

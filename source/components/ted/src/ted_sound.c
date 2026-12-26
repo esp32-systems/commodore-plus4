@@ -110,7 +110,7 @@ void _TEDSoundReset(void) {
  */
 static void _Output(int32_t level) {
     // The output follows the changes in the level, and drifts back to 0.
-    int32_t out = level - snd.lastIn + (snd.lastOut * 1015) / 1024;                 // (A high pass at about 40Hz.)
+    int32_t out = level - snd.lastIn + (snd.lastOut * 1021) / 1024;                 // (A high pass at about 22Hz.)
     snd.lastIn = level;snd.lastOut = out;
     // Leave some room at the top.
     out = out * 3 / 4;
