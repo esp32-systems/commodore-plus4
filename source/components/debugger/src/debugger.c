@@ -247,8 +247,11 @@ static void _DrawCode(void) {
         int length = _Instruction(at,bytes,text);
         for (int b = 0;b < length;b++) snprintf(hex + b * 3,4,"%02x ",bytes[b]);
         // > is where the CPU is, and * the breakpoint.
-        TXTPrint(CODE_TOP + i,LEFT,CODE_WIDTH,at == code ? TXT_CHOSEN : (at == cpu.pc ? TXT_TITLE : TXT_INK),
-                 "%c%c %04x  %-9s  %s",at == cpu.pc ? '>' : ' ',at == breakpoint ? '*' : ' ',at,hex,text);
+        const char here = at == cpu.pc ? '>' : ' ',stop = at == breakpoint ? '*' : ' ';
+        if (at == code) TXTPrint(CODE_TOP + i,LEFT,CODE_WIDTH,TXT_CHOSEN,"%c%c %04x  %-9s  %s",here,stop,at,hex,text);
+        else if (at == cpu.pc) TXTPrint(CODE_TOP + i,LEFT,CODE_WIDTH,TXT_HERE,"%c%c %04x  %-9s  %s",here,stop,at,hex,text);
+        else TXTFields(CODE_TOP + i,LEFT,CODE_WIDTH,"%c%c %04x  \t%-9s  %s",here,stop,at,hex,text);
+        if (at == breakpoint) TXTPrint(CODE_TOP + i,LEFT + 3,4,TXT_BREAK,"%04x",at);
         at += length;
     }
 }
@@ -265,9 +268,9 @@ static void _DrawRegisters(void) {
     for (int i = 0;i < 8;i++) flags[i] = (cpu.p & (0x80 >> i)) ? "nv-bdizc"[i] : '.';
     flags[8] = '\0';
     MCHBanking(&rom,&lo,&hi);
-    TXTPut(3,LEFT,WIDTH,TXT_HELP,"pc    a   x   y   sp  flags     irq   cycles       8000      c000");
-    TXTPrint(4,LEFT,WIDTH,TXT_INK,"%04x  %02x  %02x  %02x  %02x  %s  %s  %-11llu  %-8s  %s",cpu.pc,cpu.a,cpu.x,cpu.y,cpu.s,flags,
-             cpu.irq ? "low " : "high",(unsigned long long)cpu.cycles,rom ? slot[lo] : "ram",rom ? high[hi] : "ram");
+    TXTPut(3,LEFT,WIDTH,TXT_NAME,"pc    a   x   y   sp  flags     irq   cycles       8000      c000");
+    TXTPrint(4,LEFT,WIDTH,TXT_VALUE,"%04x  %02x  %02x  %02x  %02x  %s  %s  %-11u  %-8s  %s",cpu.pc,cpu.a,cpu.x,cpu.y,cpu.s,flags,
+             cpu.irq ? "low " : "high",(unsigned)MCHFrameCycles(),rom ? slot[lo] : "ram",rom ? high[hi] : "ram");
 }
 
 /**
@@ -278,30 +281,34 @@ static void _DrawTED(void) {
                                     "extended colour text","invalid (black)","invalid (black)","invalid (black)" };
     const uint8_t *r = ted.reg;
     int row = CODE_TOP;
-    #define LINE(...)       TXTPrint(row++,TED_LEFT,TED_WIDTH,TXT_INK,__VA_ARGS__)
-    #define IRQS(v)         (v) & 2 ? " raster" : "",(v) & 8 ? " 1" : "",(v) & 16 ? " 2" : "",(v) & 64 ? " 3" : ""
-    LINE("line %d of %d, cycle %d of %d",ted.raster,ted.lines,ted.cycle,ted.lineCycles);
-    LINE("%s",modes[((r[0x06] >> 4) & 6) | ((r[0x07] >> 4) & 1)]);
-    LINE("%d x %d, %s",r[0x07] & 8 ? 40 : 38,r[0x06] & 8 ? 25 : 24,r[0x06] & 16 ? "on" : "off");
-    LINE("scroll %d,%d   %s",r[0x07] & 7,r[0x06] & 7,r[0x13] & 2 ? "single speed" : "double speed");
-    LINE("colours %04x  codes %04x",(r[0x14] & 0xF8) << 8,((r[0x14] & 0xF8) << 8) + 0x400);
+    #define LINE(...)       TXTFields(row++,TED_LEFT,TED_WIDTH,__VA_ARGS__)
+    #define IRQS(v)         (v) & 2 ? "raster " : "",(v) & 8 ? "1 " : "",(v) & 16 ? "2 " : "",(v) & 64 ? "3" : ""
+    char text[32];                                                                  // Two columns of names, 17 apart
+    snprintf(text,sizeof(text),"%d of %d",ted.raster,ted.lines);
+    LINE("line    \t%-12s\tcycle   \t%d of %d",text,ted.cycle,ted.lineCycles);
+    LINE("mode    \t%s",modes[((r[0x06] >> 4) & 6) | ((r[0x07] >> 4) & 1)]);
+    snprintf(text,sizeof(text),"%d x %d",r[0x07] & 8 ? 40 : 38,r[0x06] & 8 ? 25 : 24);
+    LINE("size    \t%-12s\tpicture \t%s",text,r[0x06] & 16 ? "on" : "off");
+    snprintf(text,sizeof(text),"%d,%d",r[0x07] & 7,r[0x06] & 7);
+    LINE("scroll  \t%-12s\tspeed   \t%s",text,r[0x13] & 2 ? "single" : "double");
+    LINE("colours \t%04x        \tcodes   \t%04x",(r[0x14] & 0xF8) << 8,((r[0x14] & 0xF8) << 8) + 0x400);
     // The characters are on a 1K boundary, or with 256 of them or extended colour, a 2K.
-    LINE("shapes %04x   bitmap %04x  %s",(r[0x13] & ((r[0x06] & 0x40) || (r[0x07] & 0x80) ? 0xF8 : 0xFC)) << 8,
+    LINE("shapes  \t%04x        \tbitmap  \t%04x %s",(r[0x13] & ((r[0x06] & 0x40) || (r[0x07] & 0x80) ? 0xF8 : 0xFC)) << 8,
          (r[0x12] & 0x38) << 10,r[0x12] & 4 ? "rom" : "ram");
-    LINE("cursor %d",((r[0x0C] & 3) << 8) | r[0x0D]);
+    LINE("cursor  \t%d",((r[0x0C] & 3) << 8) | r[0x0D]);
     row++;
-    for (int t = 0;t < 3;t++) LINE("timer %d  %04x %s",t + 1,(ted.timer[t] >> 1) & 0xFFFF,ted.timerRunning[t] ? "" : "stopped");
-    LINE("interrupts on :%s%s%s%s",IRQS(r[0x0A]));
-    LINE("flagged :%s%s%s%s",IRQS(ted.irqStatus));
-    LINE("raster interrupt at %d",((r[0x0A] & 1) << 8) | r[0x0B]);
-    LINE("voices %03x%s %03x%s  volume %d",r[0x0E] | ((r[0x12] & 3) << 8),r[0x11] & 16 ? " on" : "",
-         r[0x0F] | ((r[0x10] & 3) << 8),r[0x11] & 32 ? " on" : (r[0x11] & 64 ? " noise" : ""),(r[0x11] & 15) > 8 ? 8 : r[0x11] & 15);
+    for (int t = 0;t < 3;t++) LINE("timer %d \t%04x %s",t + 1,(ted.timer[t] >> 1) & 0xFFFF,ted.timerRunning[t] ? "" : "stopped");
+    LINE("irqs on \t%s%s%s%s",IRQS(r[0x0A]));
+    LINE("flagged \t%s%s%s%s",IRQS(ted.irqStatus));
+    LINE("irq at  \t%-12d\tvolume  \t%d",((r[0x0A] & 1) << 8) | r[0x0B],(r[0x11] & 15) > 8 ? 8 : r[0x11] & 15);
+    LINE("voice 1 \t%03x %-8s\tvoice 2 \t%03x %s",r[0x0E] | ((r[0x12] & 3) << 8),r[0x11] & 16 ? "on" : "",
+         r[0x0F] | ((r[0x10] & 3) << 8),r[0x11] & 32 ? "on" : (r[0x11] & 64 ? "noise" : ""));
     row++;
     // As they would be read.
     for (int i = 0;i < 32;i += 8) {
         char hex[28] = "";
         for (int b = 0;b < 8;b++) snprintf(hex + b * 3,4,"%02x ",MCHPeek(0xFF00 + i + b));
-        LINE("ff%02x  %s",i,hex);
+        LINE("ff%02x  \t%s",i,hex);
     }
 }
 
@@ -319,7 +326,7 @@ static void _DrawMemory(void) {
     char hex[52] = "",characters[17];
     // The last byte pushed is first.
     for (int i = 0;i < 16 && cpu.s + 1 + i < 0x100;i++) snprintf(hex + i * 3,4,"%02x ",MCHPeek(0x101 + cpu.s + i));
-    TXTPrint(STACK_ROW,LEFT,WIDTH,TXT_INK,"stack %s",hex);
+    TXTFields(STACK_ROW,LEFT,WIDTH,"stack \t%s",hex);
     for (int row = 0;row < MEMORY_ROWS;row++) {
         uint16_t at = memory + row * 16;
         for (int i = 0;i < 16;i++) {
@@ -329,7 +336,7 @@ static void _DrawMemory(void) {
             characters[i] = (b >= 32 && b < 91) ? b : (b >= 1 && b <= 26) ? 'a' + b - 1 : '.';
         }
         characters[16] = '\0';
-        TXTPrint(MEMORY_TOP + row,LEFT,WIDTH,TXT_INK,"%04x  %s  %s%s",at,hex,characters,row == 0 && ramOnly ? "  ram" : "");
+        TXTFields(MEMORY_TOP + row,LEFT,WIDTH,"%04x  \t%s  %s%s",at,hex,characters,row == 0 && ramOnly ? "  ram" : "");
     }
 }
 
@@ -338,13 +345,13 @@ static void _DrawMemory(void) {
  */
 static void _Draw(void) {
     TXTClear();
-    TXTPrint(1,LEFT,WIDTH,TXT_TITLE,"Debugger : %s",reason);
+    TXTPrint(1,LEFT,WIDTH,TXT_HERE,"Debugger : %s",reason);
     _DrawRegisters();
     _DrawCode();
     _DrawTED();
     _DrawMemory();
-    TXTPut(TXT_ROWS - 2,LEFT,WIDTH,TXT_HELP,"F5 run  F6 to here  F7 step  F8 over  F9 breakpoint  Home pc  Tab picture");
-    TXTPut(TXT_ROWS - 1,LEFT,WIDTH,TXT_HELP,"0-F code address  Shift 0-F memory  Left/Right memory  R ram");
+    TXTPut(TXT_ROWS - 2,LEFT,WIDTH,TXT_NAME,"F1 reset  F2 pc  F5 run  F6 to here  F7 step  F8 over  F9 break  Tab picture");
+    TXTPut(TXT_ROWS - 1,LEFT,WIDTH,TXT_NAME,"0-F code address  Shift 0-F memory  Left/Right memory  R ram");
     TXTShow();
 }
 
@@ -395,6 +402,9 @@ static void _Key(int key) {
         return;
     }
     switch (codeKey) {
+        case KEY_F1:        MCHReset();code = cpu.pc;break;                         // F1
+        case KEY_F1 + 1:                                                            // F2, as Home
+        case KEY_HOME:      code = cpu.pc;break;
         case KEY_F1 + 4:    case KEY_ESC:   case KEY_SCROLLLOCK:
             DBGRun();
             break;                                         // F5
@@ -408,7 +418,6 @@ static void _Key(int key) {
         case KEY_DOWN:      lines = 1;break;
         case KEY_PAGEUP:    lines = -CODE_ROWS;break;
         case KEY_PAGEDOWN:  lines = CODE_ROWS;break;
-        case KEY_HOME:      code = cpu.pc;break;
         case KEY_LEFT:      memory -= shift ? 16 * MEMORY_ROWS : 16;break;
         case KEY_RIGHT:     memory += shift ? 16 * MEMORY_ROWS : 16;break;
         case KEY_A + 'R' - 'A': ramOnly = !ramOnly;break;

@@ -16,7 +16,8 @@
 #include "textpage.h"
 
 static const uint32_t colours[TXT_STYLES][2] = {                                    // Ink and paper
-    { 0xFFFFFF,0x102050 },{ 0xFFD040,0x102050 },{ 0x102050,0xFFFFFF },{ 0x90A8E0,0x102050 },{ 0xFF9080,0x102050 } };
+    { 0xFFFFFF,0x102050 },{ 0xFFD040,0x102050 },{ 0x102050,0xFFFFFF },{ 0x90A8E0,0x102050 },{ 0xFF9080,0x102050 },
+    { 0x00FF00,0x102050 },{ 0x00FFFF,0x102050 },{ 0xFFFF00,0x102050 },{ 0x00FF00,0xFF0000 } };  // The debugger's, as in the other systems
 
 static const uint8_t *font;                                                         // 8 bytes a character
 static int columns = 0,rows = 0,scale = 1;                                          // The page now ; display pixels a pixel
@@ -113,6 +114,27 @@ void TXTPrint(int row,int column,int width,TXTSTYLE s,const char *format,...) {
     vsnprintf(buffer,sizeof(buffer),format,arguments);
     va_end(arguments);
     TXTPut(row,column,width,s,buffer);
+}
+
+/**
+ * @brief      Put names (green) and values (cyan) on the page, as printf() makes them. The first is a name, and a tab changes to the
+ *             other. The spaces between are in it.
+ */
+void TXTFields(int row,int column,int width,const char *format,...) {
+    char buffer[256],*from = buffer;
+    TXTSTYLE s = TXT_NAME;
+    va_list arguments;
+    va_start(arguments,format);
+    vsnprintf(buffer,sizeof(buffer),format,arguments);
+    va_end(arguments);
+    while (from != NULL && width > 0) {
+        char *tab = strchr(from,'\t');
+        if (tab != NULL) *tab++ = '\0';
+        const int length = strlen(from);
+        TXTPut(row,column,(tab == NULL || length > width) ? width : length,s,from);
+        column += length;width -= length;from = tab;
+        s = (s == TXT_NAME) ? TXT_VALUE : TXT_NAME;
+    }
 }
 
 /**

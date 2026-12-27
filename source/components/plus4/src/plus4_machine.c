@@ -140,6 +140,9 @@ static inline void _Run(int most) {
     _MCHSync(cpu.cycles);
 }
 
+static uint64_t frameStart = 0;                                                     // cpu.cycles when this frame began
+uint32_t MCHFrameCycles(void) { return (uint32_t)(cpu.cycles < frameStart ? cpu.cycles : cpu.cycles - frameStart); }
+
 /**
  * @brief      Run until a frame has been drawn, or the CPU is at a breakpoint. With one set
  *             the CPU runs an instruction at a time, checking for it : this needs nothing in
@@ -156,6 +159,7 @@ bool MCHFrame(void) {
         _MCHStartFrame();
         _MCHKeyboardScan();
         ted.frameDone = false;
+        frameStart = cpu.cycles;
         started = true;
     }
     if (breakpoint[0] < 0 && breakpoint[1] < 0) {

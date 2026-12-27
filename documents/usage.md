@@ -89,17 +89,22 @@ Drives 8 to 11 are SD2IECs : each is in a directory or a disk image. BASIC's `DI
 
 | Key | |
 | --- | --- |
+| F1 | Restart |
 | F5, Escape, Scroll Lock | Run |
 | F6 | Run to the line chosen |
 | F7, F8 | Step ; step over a `JSR` |
 | F9 | The breakpoint, on or off |
 | Up, Down, Page Up, Page Down | Choose a line |
-| Home | Back to where the CPU is |
+| F2, Home | Back to where the CPU is |
 | 0-9 A-F | The code's address. With Shift, the memory's |
 | Left, Right | The memory, 16 bytes back or on. With Shift, 160 |
 | R | The memory as the CPU sees it, or the RAM |
 | Tab, held | The picture |
 
-## From a PC
+## Controlling it from the PC
 
-`python3 source/scripts/control.py` controls the board over its USB-C lead, or the PC version with `-r`, if it was started with `-control`. With nothing after it, it lists what it can do : copying files, making disks, starting programs, typing, joysticks, memory, registers, and saving the picture.
+`source/scripts/control.py` controls the emulator from a PC while it runs : the board, over its USB-C cable, or with `-r` the PC version, if that was started with `-control`. It copies files, starts programs, presses keys, takes pictures, reads and changes memory, and measures the speed. [control.md](control.md) has all its commands, as `-h` does.
+
+```
+control.py shot   save the display, as shot.png
+```

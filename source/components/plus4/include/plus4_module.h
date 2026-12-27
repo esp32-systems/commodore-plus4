@@ -42,6 +42,7 @@ void MCHWrite(uint16_t address,uint8_t value);                                  
 void MCHSetTurbo(int times);                                                        // The CPU's speed : 1 its own, or more
 int MCHTurbo(void);                                                                 // What it is now (1 for a tape)
 int MCHFrameRate100(void);                                                          // Frames a second, x 100
+uint32_t MCHFrameCycles(void);                                                      // CPU cycles since this frame began
 uint64_t MCHTime(void);                                                             // Fast clock cycles since power on
 void MCHBanking(bool *rom,int *low,int *high);                                      // ROM selected ; the slots (0-3)
 
