@@ -6,7 +6,7 @@ make -C source/components/cpu7501/test
 python3 source/tests/runtests.py
 ```
 
-They need the ROMs, in `build/roms/plus4`, and the programs, in `disks`. A group's name after `runtests.py` runs only that, and the groups can be run at the same time.
+They need the ROMs, in `build/roms/commodore-plus4`, and the programs, in `disks`. A group's name after `runtests.py` runs only that, and the groups can be run at the same time.
 
 | | |
 | --- | --- |

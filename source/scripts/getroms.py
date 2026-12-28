@@ -12,13 +12,13 @@
 #       python3 getroms.py <directory or .zip> [...]
 #
 #       They can't be downloaded from anywhere that is known to be allowed to give them away, so this looks through
-#       what you have, and in zip files, for the right ones, by their SHA-256. They are put in build/roms/plus4 with
-#       their right names, where the PC's emulator looks as well as in /roms/plus4 on its storage. "control.py roms"
+#       what you have, and in zip files, for the right ones, by their SHA-256. They are put in build/roms/commodore-plus4 with
+#       their right names, where the PC's emulator looks as well as in /roms/commodore-plus4 on its storage. "control.py roms"
 #       sends them from there to the SD card. See documents/roms.md.
 #
 import hashlib,os,sys,zipfile
 
-TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/plus4")
+TARGET = os.path.join(os.path.dirname(os.path.abspath(__file__)),"../../build/roms/commodore-plus4")
 ROMS = {                                                                        # Bytes, and SHA-256
     "3plus1-317053-01.bin":(16384,"628eb4b01b8701e6fc5bd4b7e9e6573deae47e0b0f8b150b4022596501d5131d"),
     "3plus1-317054-01.bin":(16384,"2e83bfdfd93a2d9e8adfe4bb302869a30eac12015f6b41302c9d1ed3bb83de16"),

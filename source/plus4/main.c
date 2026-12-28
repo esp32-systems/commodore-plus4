@@ -32,7 +32,7 @@
 
 enum { KERNAL_PAL,KERNAL_NTSC,BASIC,FUNCTION_LOW,FUNCTION_HIGH };
 
-static ROMFILE roms[] = {                                                           // In /roms/plus4
+static ROMFILE roms[] = {                                                           // In /roms/commodore-plus4
     { "kernal-318004-05.bin",0x4000,NULL },
     { "kernal-318005-05.bin",0x4000,NULL },
     { "basic-318006-01.bin",0x4000,NULL },
@@ -147,7 +147,7 @@ int MAINPROGRAM(void) {
     HIDInitialise();
     SNDInitialise();
     CTLSetWaiting(true);
-    if (!ROMLoad("plus4",roms,CTLUpdate)) return 1;
+    if (!ROMLoad("commodore-plus4",roms,CTLUpdate)) return 1;
     CTLSetWaiting(false);
     const MCHROMS machineROMs = {
         .kernalPAL = roms[KERNAL_PAL].data,.kernalNTSC = roms[KERNAL_NTSC].data,.basic = roms[BASIC].data,

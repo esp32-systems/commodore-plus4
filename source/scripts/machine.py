@@ -20,7 +20,7 @@ from control import *
 
 NAME = "the Plus/4"
 GREETING = "PLUS4CONTROL"
-ROMS = "plus4"
+ROMS = "commodore-plus4"
 HAS = "start try turbo sound regs type joy screen menu"
 FRAME_RATE = 50
 REGISTERS = ["PC","A","X","Y","SP","P"]

@@ -2,6 +2,10 @@
 
 What has changed, newest first.
 
+## Not released yet
+
+- **Its directories on the SD card have the same name as the project** : `/plus4` is now `/commodore-plus4`, and `/roms/plus4` is `/roms/commodore-plus4`. Rename yours, or it won't find your files.
+
 ## 28th December 2026 : version 1.3
 
 - **Shift-Pause goes to the launcher's menu**, and so does Ctrl-Alt-AltGr with Shift, on a board that has the launcher.

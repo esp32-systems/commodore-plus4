@@ -18,6 +18,6 @@
 Files are on the storage. Print Screen (or F12) is the menu, Scroll Lock the debugger, F11 the
 next disk of a swap list, Ctrl-F12 the turbo CPU, and Ctrl-Escape restarts it.
 
-Its ROMs go in roms/plus4 on the storage : see documents/roms.md.
+Its ROMs go in roms/commodore-plus4 on the storage : see documents/roms.md.
 
 Example : plus4 -storage disks -load games/game.d64
