@@ -32,7 +32,7 @@
 
 enum { KERNAL_PAL,KERNAL_NTSC,BASIC,FUNCTION_LOW,FUNCTION_HIGH };
 
-static ROMFILE roms[] = {                                                           // In /roms/commodore-plus4
+static ROMFILE roms[] = {                                                           // In /commodore-plus4/system
     { "kernal-318004-05.bin",0x4000,NULL },
     { "kernal-318005-05.bin",0x4000,NULL },
     { "basic-318006-01.bin",0x4000,NULL },

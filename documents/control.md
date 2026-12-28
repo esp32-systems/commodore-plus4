@@ -25,7 +25,7 @@ Numbers are in hex (`$` or `0x` may go before them, `#` for decimal), but counts
 | `mv <old> <new>` | rename a file |
 | `mkdir <dir>` | make a directory |
 | `new <image> [name] [id]` | make a new disk : .d64, .d71 or .d81 |
-| `roms [local dir]` | put the ROMs in /roms/commodore-plus4 (from build/roms/commodore-plus4) |
+| `roms [local dir]` | put the ROMs in /commodore-plus4/system (from build/roms/commodore-plus4) |
 
 ## Disks, tapes and cartridges
 

@@ -4,7 +4,7 @@ What has changed, newest first.
 
 ## Not released yet
 
-- **Its directories on the SD card have the same name as the project** : `/plus4` is now `/commodore-plus4`, and `/roms/plus4` is `/roms/commodore-plus4`. Rename yours, or it won't find your files.
+- **On the SD card, everything is in `/commodore-plus4`** : the ROMs in `/commodore-plus4/system`, which were in `/roms`. It was `/plus4` for the rest. Move yours, or it won't find them.
 
 ## 28th December 2026 : version 1.3
 
