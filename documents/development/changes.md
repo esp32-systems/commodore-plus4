@@ -2,7 +2,7 @@
 
 What has changed, newest first.
 
-## Not released yet
+## 28th December 2026 : version 1.4
 
 - **On the SD card, everything is in `/commodore-plus4`** : the ROMs in `/commodore-plus4/system`, which were in `/roms`. It was `/plus4` for the rest. Move yours, or it won't find them.
 
