@@ -21,3 +21,4 @@ typedef struct {
 } CBMTAPE;
 
 int CBTReadBlock(const CBMTAPE *t,uint8_t *to,int most);
+int32_t CBTShortWave(void);                                                         // How long a short one was, in the last block

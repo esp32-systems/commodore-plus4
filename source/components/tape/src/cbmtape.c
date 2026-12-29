@@ -31,6 +31,8 @@ enum { SHORT,MEDIUM,LONG,OTHER,ENDED };
 
 static int32_t shortWave;                                                           // In this block
 
+int32_t CBTShortWave(void) { return shortWave; }
+
 static int _Wave(const CBMTAPE *t) {
     const int32_t n = t->next();
     if (n == 0) return ENDED;

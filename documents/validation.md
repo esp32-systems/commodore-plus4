@@ -8,6 +8,8 @@ What has been tried, from outside the project. "As VICE" is that the picture was
 | Tom Harte's 65x02 tests | ✓ | All 2,440,000 passed |
 | Games and demos as `.prg` (22) | ✓ | All as VICE |
 | Tapes (11) | ✓ | All start |
+| Tapes with Novaload (16) | ✓ | 15 get into the game, 29th December 2026. The memory after each part is the same with its bytes given at once as with its waves played, but for the clock, unused stack, and the kernal's times for a wave. Kung Fu Kid (Gremlin, side A) stops : its copy is bad, as its second block fails its checksum |
+| Moon Buggy, Tom Thumb (another loader) | ✓ | They start |
 | Cartridges | ✓ | All as VICE. Diag264 finds the RAM and ROMs good. NXG 264OS, Mouse Extension and Speedy Freezer do nothing useful, as in VICE |
 | Alpharay ; Lykia Prologue and Pets Rescue (IEC) | ✓ | They start |
 | Death Sector, Simple Soccer, Stab 'n Dash | ✓ | They start |

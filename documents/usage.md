@@ -72,7 +72,7 @@ The arrows move and change, RETURN chooses, and ESC goes back.
 | Drive 8 to Drive 11 | A disk image, or a folder |
 | Load and run the tape | The one that is in, or if there is none it asks for a file |
 | Tape, PLAY, Rewind | |
-| Tapes load | "Fast" gives LOAD what it wants at once, and is as fast as it can be for a game with its own loader. "Real" is as slow as one |
+| Tapes load | "Fast" gives LOAD, and the loader called Novaload, what they want at once, and is as fast as it can be for a game with another loader. "Real" is as slow as one |
 | Cartridge | |
 | PAL or NTSC, Memory | |
 | CPU | Normal, or turbo : only the CPU is faster. Games that count cycles run too fast |

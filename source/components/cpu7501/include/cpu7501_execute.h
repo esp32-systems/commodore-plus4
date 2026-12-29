@@ -35,6 +35,10 @@
 //                                          routines. It may use the locals a, pc, flagN,
 //                                          flagZ, flagC.
 //
+//          CPU_BIT_PORT(address)           A BIT $01 at this address has run : the machine's
+//                                          trap on a tape loader waiting for its signal. It
+//                                          may use the locals a, x, y, s, pc and the flags.
+//
 //          CPU_IRQ_READY()                 Asked when an interrupt could be taken : false
 //                                          if the line was pulled too late for this one.
 //
@@ -93,6 +97,9 @@
 #endif
 #ifndef CPU_SEI
 #define CPU_SEI(address)                    {}
+#endif
+#ifndef CPU_BIT_PORT
+#define CPU_BIT_PORT(address)               {}
 #endif
 
 #ifndef CPU_LOCALS
@@ -424,7 +431,8 @@ int CPUExecute(int cycles) {
             case 0xC4:  _ZP();_RDZ();_CMPR(y);break;
             case 0xCC:  _ABS();_RD();_CMPR(y);break;
 
-            case 0x24:  _ZP();_RDZ();flagN = m;flagZ = a & m;flagV = (m >> 6) & 1;break;   // BIT
+            case 0x24:  _ZP();_RDZ();flagN = m;flagZ = a & m;flagV = (m >> 6) & 1;                   // BIT
+                        if (ea == 1) CPU_BIT_PORT((uint16_t)(pc - 2));break;
             case 0x2C:  _ABS();_RD();flagN = m;flagZ = a & m;flagV = (m >> 6) & 1;break;
 
             case 0x10:  _BRANCH(!(flagN & 0x80));break;                             // Branches

@@ -36,5 +36,8 @@ void TAPMotor(bool on,uint64_t now);                                            
 bool TAPRead(uint64_t now);                                                         // $01 bit 4
 
 int TAPReadBlock(uint8_t *to,int most,int wanted);                                  // The kernal's next block, at once
+int TAPShortWave(void);                                                             // How long its short waves were
+uint32_t TAPToNextFall(uint64_t now);                                               // Go on to where the line next falls, at once.
+                                                                                    // How long this wave was, or 0 at the end
 
 uint64_t MCHTime(void);                                                             // (From the machine : the time now.)

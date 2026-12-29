@@ -50,6 +50,7 @@ static bool playing = false,motor = false;
 static bool level = true;                                                           // The read line
 static uint64_t flipAt = 0;                                                         // When it next changes
 static uint32_t secondHalf = 0;                                                     // Version 1 : the half still to come
+static uint32_t halves[2] = { 0,0 };                                                // The last low half, and the last high one
 static uint64_t stoppedWith = 0;                                                    // What was left of a half when stopped
 
 /**
@@ -145,9 +146,34 @@ bool TAPRead(uint64_t now) {
             return true;
         }
         level = !level;
+        halves[level] = half;
         flipAt += half;
     }
     return level;
+}
+
+/**
+ * @brief      Go on to the start of the next wave at once : for a loader that times each from
+ *             one fall of the line to the next.
+ *
+ * @param[in]  now  The time, in fast clock cycles. The line has just fallen, at this time
+ *
+ * @return     The length of the wave that it was in, in fast clock cycles, or 0 at the end of
+ *             the tape, or if it isn't moving
+ */
+uint32_t TAPToNextFall(uint64_t now) {
+    TAPRead(now);                                                                   // (This may be the end.)
+    if (!TAPTurning()) return 0;
+    if (!level) {
+        const uint32_t high = _NextHalf();
+        if (high == 0) return 0;
+        halves[1] = high;level = true;
+    }
+    const uint32_t length = halves[0] + halves[1],low = _NextHalf();
+    // The last wave : the line stays high, and the next look at it finds the end.
+    flipAt = now + low;
+    if (low != 0) { halves[0] = low;level = false; }
+    return length;
 }
 
 /**
@@ -191,6 +217,7 @@ static int32_t _NextWave(void) {
     const uint32_t a = _NextHalf(),b = (a == 0) ? 0 : _NextHalf();
     return (b == 0) ? 0 : a + b;
 }
+int TAPShortWave(void) { return CBTShortWave(); }
 static long _Tell(void) { return position; }
 static void _Seek(long at) { STGSeek(tape,HEADER + at);position = at;secondHalf = 0; }
 
@@ -212,6 +239,9 @@ int TAPReadBlock(uint8_t *to,int most,int wanted) {
     secondHalf = 0;
     do count = CBTReadBlock(&waves,to,most); while (count != 0 && count != wanted);
     if (count == 0) { _Seek(was);return 0; }
+    // Whole waves have gone, and each starts by going low : so the line is high now, as a loader that times
+    // from one fall to the next needs (Novaload).
+    level = true;
     stoppedWith = 0;flipAt = MCHTime() + MOTOR_START;
     return count;
 }

@@ -461,12 +461,78 @@ static bool _TapeTrap(uint8_t s) {
         ram[0x3F5] = ram[0x3F6] = 0;
         ram[0xF8] = hasType ? data[0] : 0;
         ram[0xB1] = same ? 0 : 1;                                                   // How many were wrong
+        // How long the kernal found the short waves to be : three quarters of one, and twice that for the
+        // others. Some loaders work out their own time from it (Moon Buggy, Tom Thumb). The kernal counts
+        // turns of a loop of 10 cycles for 16 waves, and divides by 4 ; with the screen off the CPU has 109
+        // of each 114 cycles.
+        const int count = TAPShortWave() * 4 / 10 * 109 / TED_CYCLES_LINE;
+        ram[0x7B8] = count;ram[0x7B9] = count >> 8;
+        ram[0x7BA] = ram[0x7BC] = count * 2;ram[0x7BB] = ram[0x7BD] = (count * 2) >> 8;
         ted.irqStatus |= TED_IRQ_RASTER;                                            // After a real load a frame's is always waiting,
                                                                                     // and some tapes start from it (UWOL)
         MCHUpdateIRQ();
     }
     free(data);
     return ok;
+}
+
+//
+//      Quick Novaload : its loader reads a byte with a routine that waits for each fall of the
+//      line, and has timer 2 say whether the wave was longer than the time in X and Y. When it
+//      gets to the first wait it is given the whole byte, straight from the .tap, and goes on
+//      where it would after the last. All the rest is still done by the loader itself : looking
+//      for its files, their names and addresses, its checksums, and the count on the screen. So
+//      a variant needs nothing more, and a wrong tape fails as it always did.
+//
+//      It is known by its code, all but the times and the colour it flashes, which are taken
+//      from there. The bits come lowest first, and a 0 falling out of A says that it has 8.
+//
+#define NOVA_BEFORE     (17)                                                        // Its bytes before the first BIT
+#define NOVA_FLASH      (NOVA_BEFORE - 10)                                          // What the border is EOR'd with,
+#define NOVA_TIME_X     (NOVA_BEFORE - 5)                                           // and the time : these can be anything.
+#define NOVA_TIME_Y     (NOVA_BEFORE - 3)
+#define NOVA_DONE       (24)                                                        // After the BIT : where it keeps the byte
+
+static bool _IsNovaload(uint16_t at) {
+    static const uint8_t code[] = {
+        0x48,0x98,0x48,0xAD,0x19,0xFF,0x49,0x7F,0x8D,0x19,0xFF,0xA2,0x8F,0xA0,0x01,0xA9,0x10, // PHA TYA PHA, flash, and the time
+        0x24,0x01,0xF0,0xFC,0x24,0x01,0xD0,0xFC,                                    // Wait for high, then low
+        0xAD,0x03,0xFF,0x8E,0x02,0xFF,0x8C,0x03,0xFF,                               // How long was that ? Start again
+        0x0A,0x68,0xA8,0x68,0x6A,0xB0,0xD7,0x85                                     // The bit, and round again, or keep the byte
+    };
+    if (at < 0x200 + NOVA_BEFORE || at >= 0x8000 || ram[at + 2] != 0xF0) return false; // (Nearly always this)
+    const uint8_t *from = ram + at - NOVA_BEFORE;
+    for (int i = 0;i < (int)sizeof(code);i++)
+        if (from[i] != code[i] && i != NOVA_FLASH && i != NOVA_TIME_X && i != NOVA_TIME_Y) return false;
+    return true;
+}
+
+/**
+ * @brief      BIT $01 has run : if it is Novaload's, do the rest of the byte.
+ *
+ * @param[in]  at      Its address
+ * @param[in]  s       The stack pointer : Y is on the stack, and under it A, with the bits so far
+ * @param[in]  time    The time in X and Y, in slow clocks
+ * @param[out] a       A : the byte
+ * @param[in]  cycles  The CPU's count
+ *
+ * @return     true if it has been done
+ */
+static bool _NovaloadTrap(uint16_t at,uint8_t s,int time,uint8_t *a,uint64_t cycles) {
+    if (!TAPTurning() || !TAPGetFast() || !_IsNovaload(at)) return false;
+    const uint64_t now = _mchLineTime + _Tick(cycles);
+    uint8_t *kept = &ram[0x100 + (uint8_t)(s + 2)],flash = 0;
+    while (true) {
+        const uint32_t wave = TAPToNextFall(now);
+        if (wave == 0) return false;                                                // The end : it waits for ever, as it would
+        const bool isLast = (*kept & 1) == 0;
+        const uint8_t value = (*kept >> 1) | (((time - (int)(wave / 2)) >> 8) & 0x80); // The timer's top bit, which is set once it is past 0
+        if (isLast) { *a = value;break; }
+        *kept = value;flash ^= ram[at - 10];
+    }
+    if (flash != 0) _IOWrite(0xFF19,_IORead(0xFF19,cycles) ^ flash,cycles);
+    _IOWrite(0xFF02,time,cycles);_IOWrite(0xFF03,time >> 8,cycles);                 // It starts it again at each fall.
+    return true;
 }
 
 //
@@ -485,5 +551,9 @@ static bool _TapeTrap(uint8_t s) {
 #define CPU_SEI(address)    { if ((address) >= 0xE16A && (address) <= 0xE252 && _SerialTrap(address,&a)) { \
                                   pc = 0xE1E7;flagC = 0;flagN = flagZ = a; } \
                               else if ((address) == 0xE364 && _TapeTrap(s)) { pc = TAPE_DONE;s += 2; } }
+
+#define CPU_BIT_PORT(address) { if (_NovaloadTrap(address,s,x | (y << 8),&a,CPU_CYCLES)) { \
+                                  y = ram[0x100 + (uint8_t)(s + 1)];s += 2; \
+                                  flagC = 0;flagN = flagZ = a;pc = (address) + NOVA_DONE; } }
 
 #include "cpu7501_execute.h"
