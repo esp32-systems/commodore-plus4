@@ -2,15 +2,13 @@
 
 What has changed, newest first.
 
-## Since version 1.4
+## 29th December 2026 : version 1.4
 
+- **On the SD card, the ROMs go in `/systems/roms/commodore-plus4`**, which were in `/roms`. **Everything else is in `/commodore-plus4`**, which was `/plus4`. Move yours, or it won't find them.
 - **Tapes with Novaload load, and at once.** They all stopped at Novaload's title. Its bytes are now taken straight from the tape, as LOAD's are, unless the menu's "Tapes load" is "Real".
 - **Moon Buggy and Tom Thumb load.** Their loader works out its speed from what the kernal's LOAD measured, which wasn't there after a quick LOAD.
-
-## 28th December 2026 : version 1.4
-
-- **On the SD card, everything is in `/commodore-plus4`** : the ROMs in `/commodore-plus4/system`, which were in `/roms`. It was `/plus4` for the rest. Move yours, or it won't find them.
 - **The menu's lists start in `/commodore-plus4`**, if it is there and nothing has been chosen yet, and not at the top of the card.
+- **The lists of files show everything.** What can't be used here is grey, after the rest.
 
 ## 28th December 2026 : version 1.3
 

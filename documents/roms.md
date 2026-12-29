@@ -4,11 +4,11 @@ The Plus/4 needs five. None is in the repository, or built in.
 
 ## Where they go
 
-**`/commodore-plus4/system/` on the SD card**, each as a file of its own, with the name it has below. Make the two directories, and put them there. There is nothing to build or join.
+**`/systems/roms/commodore-plus4/` on the SD card**, each as a file of its own, with the name it has below. Make the two directories, and put them there. There is nothing to build or join.
 
 - If any is missing, or is the wrong size, the display lists it. It starts by itself when they are all there.
 - Or send them from the PC to a board that is running, even one that is waiting for them : `python3 source/scripts/control.py roms`. It sends what is in `build/roms/commodore-plus4`, or in a directory given after it.
-- **On the PC** the "SD card" is the `-storage` directory, so it is `commodore-plus4/system/` in that. If they aren't there, `roms/commodore-plus4/` beside the program is looked in.
+- **On the PC** the "SD card" is the `-storage` directory, so it is `systems/roms/commodore-plus4/` in that. If they aren't there, `roms/commodore-plus4/` beside the program is looked in.
 
 ## What is needed
 
