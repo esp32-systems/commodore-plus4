@@ -31,6 +31,8 @@ It runs flat out until the program has started, and while a tape is being read. 
 
 | Option | |
 | --- | --- |
+| `<file>` | Start this file, from anywhere on the PC. It can be before or after the options |
+| `-start <file>` | Start one that is on the storage |
 | `-load <file>` | Start a program, disk, tape or cartridge |
 | `-8` `-9` `-10` `-11 <what>` | What is in that drive : a disk image, or a directory |
 | `-tape <file>` `-cart <file>` | A tape, with PLAY pressed ; a cartridge |
