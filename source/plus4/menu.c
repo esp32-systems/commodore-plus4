@@ -9,12 +9,12 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Print Screen opens it, over the Plus/4's display, and the Plus/4 stops (and is silent) while it is open.
+//      Ctrl-F11 opens it, over the Plus/4's display, and the Plus/4 stops (and is silent) while it is open.
 //
 //          Up, down                        Move
 //          Return                          Do what is chosen, or change it
 //          Left, right                     Change it
-//          Print Screen or Escape          Close it
+//          Ctrl-F11 or Escape          Close it
 //
 //      The keyboard's handler only puts keys in a queue. They are used by the task that runs the Plus/4, so nothing
 //      changes in the middle of a frame.
@@ -402,7 +402,7 @@ static void _Close(void);
 bool MENUpdate(void) {
     while (keysOut != __atomic_load_n(&keysIn,__ATOMIC_ACQUIRE)) {
         const uint8_t code = keyQueue[keysOut++ % KEYS];
-        const bool isMenu = code == KEY_SYSRQ;
+        const bool isMenu = code == KEY_MENU;
         if (isMenu) { if (open) _Close(); else _Open(); }
         else if (open) {
             changed = true;message[0] = '\0';
@@ -422,7 +422,7 @@ bool MENUpdate(void) {
  * @return     true if it is for the menu, and the Plus/4 shouldn't have it.
  */
 bool MENKey(uint8_t code,uint8_t modifiers) {
-    if (!open && (code != KEY_SYSRQ || DBGStopped())) return false;
+    if (!open && (code != KEY_MENU || DBGStopped())) return false;
     keyQueue[keysIn % KEYS] = code;
     __atomic_store_n(&keysIn,keysIn + 1,__ATOMIC_RELEASE);
     return true;

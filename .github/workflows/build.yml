@@ -60,10 +60,12 @@ jobs:
         run: CMAKE_PREFIX_PATH="$HOME/sdl" make -C source/plus4 emulator
       - name: Put it together
         run: |
-          mkdir -p out && cp build/plus4 LICENSE NOTICE documents/{enhancements,install,limits,roms,todo,usage,validation}.md out/
+          mkdir -p out && cp build/plus4 LICENSE NOTICE documents/{control,enhancements,install,limits,roms,todo,usage,validation}.md out/
           cp -L ~/sdl/lib/libSDL3.so.0 out/
+          cp source/shared/scripts/control.py source/scripts/machine.py out/
           patchelf --set-rpath '$ORIGIN' out/plus4
           out/plus4 --help
+          python3 -B out/control.py -h >/dev/null
           tar czf plus4-linux.tar.gz --transform 's,^out,plus4,' out
       - uses: actions/upload-artifact@v7
         with: { name: plus4-linux, path: plus4-linux.tar.gz, if-no-files-found: error }
@@ -79,7 +81,8 @@ jobs:
       - name: Build
         run: |
           make -C source/plus4 windows
-          cp LICENSE NOTICE documents/{enhancements,install,limits,roms,todo,usage,validation}.md build/windows/
+          cp LICENSE NOTICE documents/{control,enhancements,install,limits,roms,todo,usage,validation}.md build/windows/
+          cp source/shared/scripts/control.py source/scripts/machine.py build/windows/
       - uses: actions/upload-artifact@v7
         with: { name: plus4-windows, path: build/windows, if-no-files-found: error }
 
@@ -93,7 +96,7 @@ jobs:
       - name: It runs, and asks for its ROMs
         shell: bash
         run: |
-          cd plus4 && ./plus4.exe --help
+          cd plus4 && ./plus4.exe --help && python -X utf8 -B control.py -h >/dev/null
           mkdir card && ./plus4.exe -storage card -headless -frames 5 >log.txt 2>&1 && exit 1
           cat log.txt && grep "ROMs are needed" log.txt
 

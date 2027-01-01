@@ -9,7 +9,7 @@ This is an emulator of the Commodore Plus/4, of 1984, for the Olimex ESP32-P4-PC
 | **Programs** | `.prg`, disks (D64, D71, D81), tapes and cartridges start from the menu. |
 | **The picture and sound** | The TED's, a line at a time, PAL or NTSC. |
 | **Memory** | 64K, or the Hannes 256K. |
-| **The menu (Print Screen)** | Drives, tape, cartridge, speed and joysticks. |
+| **The menu (Ctrl-F11)** | Drives, tape, cartridge, speed and joysticks. |
 | **The debugger (Scroll Lock)** | Registers, code, the TED and memory. |
 
 ```

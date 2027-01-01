@@ -9,7 +9,7 @@
 // *******************************************************************************************
 // *******************************************************************************************
 //
-//      Runs the Plus/4 a frame at a time. Print Screen opens the menu, and Scroll Lock the debugger. On the PC the options
+//      Runs the Plus/4 a frame at a time. Ctrl-F11 opens the menu, and Scroll Lock the debugger. On the PC the options
 //      in help.txt can be given.
 //
 
@@ -164,7 +164,7 @@ int MAINPROGRAM(void) {
     SETLoad();
     _Options();
     SNDSetSource(TEDSoundSource);
-    LOG("Plus/4 : Print Screen the menu, Scroll Lock the debugger");
+    LOG("Plus/4 : Ctrl-F11 the menu, Scroll Lock the debugger");
     MCHStartClock();
     while (COMAppRunning()) {
         CTLUpdate();

@@ -15,8 +15,8 @@
   -break <address>   stop in the debugger when the CPU gets there (hex)
   -noconfig          ignore plus4.cfg, the settings
 
-Files are on the storage. Print Screen (or F12) is the menu, Scroll Lock the debugger, F11 the
-next disk of a swap list, Ctrl-F12 the turbo CPU, and Ctrl-Escape restarts it.
+Files are on the storage. Ctrl-F11 is the menu, Scroll Lock the debugger,
+Ctrl-F12 the turbo CPU, and Ctrl-Escape restarts it.
 
 Its ROMs go in roms/commodore-plus4 on the storage : see documents/roms.md.
 
