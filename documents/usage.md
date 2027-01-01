@@ -53,9 +53,8 @@ Put disks and programs on the SD card, in `/software/commodore-plus4`.
 
 | | |
 | --- | --- |
-| Print Screen, F12 | The menu |
+| Print Screen | The menu |
 | Scroll Lock | The debugger |
-| F11 | The next disk of drive 8's swap list. With Shift, the one before |
 | Ctrl-F12 | The turbo CPU |
 | Ctrl-Escape | Restart |
 

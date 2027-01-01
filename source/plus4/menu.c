@@ -14,7 +14,7 @@
 //          Up, down                        Move
 //          Return                          Do what is chosen, or change it
 //          Left, right                     Change it
-//          Print Screen, F12 or Escape     Close it
+//          Print Screen or Escape          Close it
 //
 //      The keyboard's handler only puts keys in a queue. They are used by the task that runs the Plus/4, so nothing
 //      changes in the middle of a frame.
@@ -127,6 +127,7 @@ static void _Button(void) { _Close();MCHResetButton(); }
 
 static void _Disk(int unit,char *buffer,int size) { snprintf(buffer,size,"%s",_Last(DRVDisk(unit))); }
 static void _Disk8(char *buffer,int size) { _Disk(0,buffer,size); }
+static void _SwapDisk8(int direction) { if (!DRVSwap(0,direction)) _Say("There is no swap list (.lst) for it"); }
 static void _Disk9(char *buffer,int size) { _Disk(1,buffer,size); }
 static void _Disk10(char *buffer,int size) { _Disk(2,buffer,size); }
 static void _Disk11(char *buffer,int size) { _Disk(3,buffer,size); }
@@ -187,7 +188,7 @@ static const ITEM items[] = {
     { "Restart",NULL,NULL,_Restart },
     { "Reset button",NULL,NULL,_Button },
     { NULL,NULL,NULL,NULL },
-    { "Drive 8",_Disk8,NULL,_Browse8 },
+    { "Drive 8",_Disk8,_SwapDisk8,_Browse8 },
     { "Drive 9",_Disk9,NULL,_Browse9 },
     { "Drive 10",_Disk10,NULL,_Browse10 },
     { "Drive 11",_Disk11,NULL,_Browse11 },
@@ -492,7 +493,7 @@ static void _MenuKey(uint8_t code) {
 bool MENUpdate(void) {
     while (keysOut != __atomic_load_n(&keysIn,__ATOMIC_ACQUIRE)) {
         const uint8_t code = keyQueue[keysOut++ % KEYS];
-        const bool isMenu = code == KEY_SYSRQ || code == KEY_F12;
+        const bool isMenu = code == KEY_SYSRQ;
         if (isMenu) { if (open) _Close(); else _Open(); }
         else if (open) {
             changed = true;message[0] = '\0';
@@ -512,7 +513,7 @@ bool MENUpdate(void) {
  * @return     true if it is for the menu, and the Plus/4 shouldn't have it.
  */
 bool MENKey(uint8_t code,uint8_t modifiers) {
-    if (!open && ((code != KEY_SYSRQ && code != KEY_F12) || DBGStopped())) return false;
+    if (!open && (code != KEY_SYSRQ || DBGStopped())) return false;
     keyQueue[keysIn % KEYS] = code;
     __atomic_store_n(&keysIn,keysIn + 1,__ATOMIC_RELEASE);
     return true;
