@@ -47,7 +47,7 @@ It runs flat out until the program has started, and while a tape is being read. 
 
 ## The board
 
-Put disks and programs on the SD card, in `/commodore-plus4`.
+Put disks and programs on the SD card, in `/software/commodore-plus4`.
 
 ## Keys that aren't the Plus/4's
 
@@ -79,7 +79,7 @@ The arrows move and change, RETURN chooses, and ESC goes back.
 | Speed | Normal, or flat out : everything is faster |
 | First joystick, Numeric keypad, Volume | |
 
-They are kept in `plus4.cfg`, in `/commodore-plus4` on the board.
+They are kept in `plus4.cfg`, in `/software/commodore-plus4` on the board.
 
 ## Disks
 

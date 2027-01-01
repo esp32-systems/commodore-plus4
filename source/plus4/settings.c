@@ -27,7 +27,7 @@
 #ifdef RUNTIME
 #define FILE_NAME       "/plus4.cfg"
 #else
-#define FILE_NAME       "/commodore-plus4/plus4.cfg"                                          // The rest of the card is for other things.
+#define FILE_NAME       "/software/commodore-plus4/plus4.cfg"                       // The rest of the card is for other things.
 #endif
 #define USUAL_VOLUME    (70)
 #define FIRST_DRIVE     (8)
