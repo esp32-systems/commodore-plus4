@@ -50,9 +50,29 @@ add_compile_options(-Wall -Wno-unused-variable -Wno-unused-function -Werror -Wno
 #
 include_directories(include)
 set(LIBDIR ${ROOTDIR}/components)
+#
+#       The parts that all the emulators share are a submodule, source/shared. It is fetched if the
+#       clone was made without it. Its systems directory has the display, USB and so on, and parts the
+#       chips. One that is in components here as well is used from here.
+#
+set(SHARED_DIR ${ROOTDIR}/shared/systems)
+set(PARTS_DIR ${SHARED_DIR}/../parts)
+if (NOT EXISTS ${SHARED_DIR}/common)
+    execute_process(COMMAND git submodule update --init source/shared WORKING_DIRECTORY ${ROOTDIR}/..)
+    if (NOT EXISTS ${SHARED_DIR}/common)
+        message(FATAL_ERROR "source/shared is empty : git submodule update --init")
+    endif()
+endif()
+
 include_directories(${LIBDIR}/include)
 foreach(part common display usb hid keyboard sound storage roms cpu7501 ted tape drives plus4 debugger control)
-    include_directories(${LIBDIR}/${part}/include)
+    if (EXISTS ${LIBDIR}/${part})
+        include_directories(${LIBDIR}/${part}/include)
+    elseif (EXISTS ${SHARED_DIR}/${part})
+        include_directories(${SHARED_DIR}/${part}/include)
+    else()
+        include_directories(${PARTS_DIR}/${part}/include)
+    endif()
 endforeach()
 
 find_package(SDL3 REQUIRED CONFIG COMPONENTS SDL3)
@@ -89,10 +109,10 @@ configure_file(${CMAKE_BINARY_DIR}/apphelp.h.new ${CMAKE_BINARY_DIR}/generated/a
 include_directories(${CMAKE_BINARY_DIR}/generated)
 
 file(GLOB_RECURSE SHARED_LIB
-    "${LIBDIR}/common/src/font.c"
-    "${LIBDIR}/keyboard/src/*.c"
-    "${LIBDIR}/hid/src/*.c"
-    "${LIBDIR}/roms/src/*.c"
+    "${SHARED_DIR}/common/src/font.c"
+    "${SHARED_DIR}/keyboard/src/*.c"
+    "${SHARED_DIR}/hid/src/*.c"
+    "${SHARED_DIR}/roms/src/*.c"
     "${LIBDIR}/cpu7501/src/*.c"
     "${LIBDIR}/ted/src/*.c"
     "${LIBDIR}/tape/src/*.c"
@@ -101,9 +121,9 @@ file(GLOB_RECURSE SHARED_LIB
     "${LIBDIR}/debugger/src/*.c"
     "${LIBDIR}/control/src/*.c")
 list(APPEND SHARED_LIB
-    ${LIBDIR}/display/src/draw.c
-    ${LIBDIR}/sound/src/beep.c
-    ${LIBDIR}/sound/src/sample.c
+    ${SHARED_DIR}/display/src/draw.c
+    ${SHARED_DIR}/sound/src/beep.c
+    ${SHARED_DIR}/sound/src/sample.c
     ${LIBDIR}/storage/src/files.c
     ${LIBDIR}/storage/src/fileio/changedir.c)
 
